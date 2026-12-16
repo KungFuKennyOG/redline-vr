@@ -330,7 +330,7 @@ export class Run {
     const mk = (x, y, z) => { const p = new THREE.Object3D(); p.position.set(x, y, z); m.tilt.add(p); return p; };
     const hitPts = [[mk(0, 0.2, -0.8), 1.9], [mk(0, 0.4, -3.4), 1.3], [mk(0, 0.4, 3.0), 1.1]];
     const hx = o.side * (k.W / 2 + 12);
-    const H = { m, pos: V(hx, -18, o.z), yaw: o.side > 0 ? Math.PI / 2 : -Math.PI / 2, hp: 22 + this.depth * 2, max: 22 + this.depth * 2, burst: 0, gunT: 1.5, walk: 0, vy: 0 };
+    const H = { m, pos: V(hx, o.y0 ?? -18, o.z), yaw: o.side > 0 ? Math.PI / 2 : -Math.PI / 2, hp: 22 + this.depth * 2, max: 22 + this.depth * 2, burst: 0, gunT: 1.5, walk: 0, vy: 0 };
     return {
       H,
       shootable: () => (H.phase === 'fight'),

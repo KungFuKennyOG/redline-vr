@@ -36,6 +36,7 @@ document.title = 'REDLINE';
 async function boot() {
   const ui = CAPTURE ? null : buildStartScreen();
   await Promise.all(['400 64px Anton', '700 64px Oswald', '600 64px "Barlow Condensed"', '700 64px "Barlow Condensed"', 'italic 800 64px "Barlow Condensed"', 'italic 900 64px "Barlow Condensed"', '600 32px "IBM Plex Mono"', '700 32px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
+  await document.fonts.load('700 64px Oswald', 'НОРИЛЬСК ГАСТРОНОМ ёЁ № —').catch(() => {}); // the Cyrillic subset, for sign textures
   const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent);
   const lite = isQuest || params.get('lite') === '1';
   const quality = lite ? 'quest' : 'high';

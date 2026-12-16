@@ -9,11 +9,12 @@ import { warmupGunmen, Gunman } from '../../characters.js';
 import { initMaterials, MAT } from '../../vehicles.js';
 import { applyDusk, setSunElevation, setLook } from '../../atmosphere.js';
 import { Run } from './run.js';
-import { buildWorld, WORLD_IDS } from './worlds.js';
+import { buildWorld, WORLD_IDS, preloadWorlds } from './worlds.js';
 
 // ENDLESS: every door opens in another country at another hour. One room, one set piece, next door.
 // The heart never stops draining, so you never stop moving. Die, and you are back at door one in a second.
 export async function create(E) {
+  await preloadWorlds();
   const { scene, fx, hud, audio, rig, camera, params, flags } = E;
   initMaterials();
   setLook('steel');

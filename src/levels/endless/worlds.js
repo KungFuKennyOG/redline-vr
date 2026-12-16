@@ -3,6 +3,10 @@ import { box } from '../../geom.js';
 import { buildCivilian } from '../../vehicles.js';
 import { skylineTexture } from '../../textures.js';
 import { tokyo } from './tokyo/world.js';
+import { chicago, preloadLobby } from './lobby/world.js';
+import { buildContainerField } from './port/containers.js';
+import { buildRTG } from './port/cranes.js';
+import { hazeMat, panelMat, chimney, stalinTower, tvTower, onionChurch, signBoard, palm, hills, ridge } from './landmarks.js';
 import { Kit, VEST, cached, paintTex, stdMat, facadeMat, shopFacadeMat, metalMat, concMat, glowMat, signMat } from './kit.js';
 
 // =====================================================================================
@@ -24,21 +28,22 @@ export function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
   return c;
 }
 // a ring of city blocks around the room, standing on baseY
-export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true } = {}) {
+export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true, mats = null, rep = [22, 21], key = '' } = {}) {
   let s = seed * 7919 + 1; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const sets = [0, 1, 2].map(i => ({ mat: cached('ring:' + i + ':' + emissive, () => {
-    const m = facadeMat(220 + i * 37, emissive).clone();
+  const sets = [0, 1, 2].map(i => ({ mat: cached('ring:' + key + i + ':' + emissive, () => {
+    const m = (mats ? mats[i % mats.length] : facadeMat(220 + i * 37, emissive)).clone();
     m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.emissiveMap.wrapS = m.emissiveMap.wrapT = THREE.RepeatWrapping;
     m.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       {
         vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
         float horiz = abs(normal.x) > 0.5 ? sc.z : sc.x;
-        vec2 rep = vec2(horiz / 22.0, sc.y / 21.0);
+        vec2 rep = vec2(horiz / ${rep[0].toFixed(1)}, sc.y / ${rep[1].toFixed(1)});
         if (abs(normal.y) > 0.5) rep = vec2(0.0);
         vMapUv = uv * rep; vEmissiveMapUv = vMapUv;
       }`);
     };
+    m.customProgramCacheKey = () => 'ring' + rep.join('x');
     return m;
   }), list: [] }));
   const cz = -k.L / 2;
@@ -99,11 +104,11 @@ function moscow(scene, seed, depth) {
   }), roughness: 0.95 });
   const conc = concMat('ms', [0.6, 0.6, 0.58], 11), steel = metalMat('ms', 0x8d949a, 0.5, 0.7), rust = metalMat('msr', 0x6b4a36, 0.8, 0.4);
   const haz = stdMat('vestHaz', { color: 0xd8a516, roughness: 0.7 });
-  const towers = [facadeMat(331, 0.04), facadeMat(377, 0.04), facadeMat(289, 0.04)];
+  const MFOG = [0.58, 0.62, 0.63], towers = [panelMat('msA', '#b7b2a6'), panelMat('msB', '#c2b89e'), panelMat('msC', '#a9b0b0')];
   segs.forEach(([z0, z1], i) => {
     const len = z1 - z0, zc = (z0 + z1) / 2, pad0 = i === 2 ? VEST.len + 0.6 : 0, pad1 = i === 0 ? VEST.len + 0.6 : 0;
     k.block(roof, 0, -0.25, zc, k.W, 0.5, len, { col: false, uv: 8 });
-    k.block(towers[i], 0, -21.5, zc + (pad1 - pad0) / 2, k.W + 0.6, 42, len + pad0 + pad1 - 0.02, { col: false, uv: 21 });
+    k.block(towers[i], 0, -21.5, zc + (pad1 - pad0) / 2, k.W + 0.6, 42, len + pad0 + pad1 - 0.02, { col: false, uv: 14 });
     if (i < 2) for (const X of [-k.W / 2 - 0.2, k.W / 2 + 0.2]) k.block(conc, X, 0.55, zc, 0.4, 1.1, len, { kind: 'bound' });
   });
   // take-off and landing lines at the alley edges
@@ -137,7 +142,19 @@ function moscow(scene, seed, depth) {
     const g = new THREE.CylinderGeometry(1.7, 1.7, 2.6, 14); k.prop(rust, g, x, 4.5, z); k.claim(x, z, 2); } }
   for (let i = 0; i < 4; i++) { const x = k.range(-k.W / 2 + 1, k.W / 2 - 1), z = k.range(-35, -3); if (!k.clearOf(x, z, 0.4)) continue; k.block(steel, x, 3, z, 0.06, 6, 0.06, { col: false }); k.block(steel, x, 4.6, z, 1.6, 0.04, 0.04, { col: false }); }
   k.drumCluster(k.range(-6, 6), -29, 3);
-  cityRing(k, -42, seed, { n: 110, emissive: 0.05, hMin: 20, hMax: 46, tallP: 0.12 });
+  // ---- Moscow: a sea of panel blocks, one of the Seven Sisters, the TV tower, a power station, church domes
+  cityRing(k, -42, seed, { n: 130, emissive: 0.5, hMin: 14, hMax: 50, tallP: 0.1, mats: towers, rep: [18, 14], key: 'ms' });
+  stalinTower(k, -150, -42, -300, 1.0, { fog: MFOG, haze: 0.22 });
+  tvTower(k, 250, -42, -520, 420, { fog: MFOG, haze: 0.6 });
+  for (const [x, z, h] of [[150, -150, 130], [172, -168, 130], [196, -150, 110]]) chimney(k, x, -42, z, h, { r: 5, fog: MFOG, haze: 0.25, smoke: 0xd8dadc, steam: true });
+  k.prop(hazeMat('ms:plant', 0x6a5a50, MFOG, 0.4), box(90, 40, 40), 170, -22, -190);
+  onionChurch(k, 34, -42, -84, 1.25, { fog: MFOG, haze: 0.1 }); onionChurch(k, -60, -42, 30, 1.2, { fog: MFOG, haze: 0.2 });
+  const CY = '700 96px Oswald, "Arial Narrow", sans-serif';
+  { const x = k.W / 2 - 0.5; for (const dz of [-3.6, 3.6]) k.block(steel, x, 1.9, -28 + dz, 0.1, 2.6, 0.1, { col: false }); // rooftop letters on a frame
+    signBoard(k, 'ГАСТРОНОМ', x, 3.6, -28, 8.4, 1.5, -Math.PI / 2, { fg: '#ff3a2a', bg: '#1a1210', font: CY, glow: 0.9, both: true }); }
+  signBoard(k, 'ВЫХОД НА КРЫШУ ЗАПРЕЩЁН', -k.W / 2 + 0.25, 1.5, -6, 2.6, 0.5, Math.PI / 2, { fg: '#b8281c', bg: '#eeeae0', font: CY, border: '#b8281c' });
+  signBoard(k, 'НЕ ВЛЕЗАЙ — УБЬЁТ', k.W / 2 - 0.25, 1.5, -12, 2.0, 0.5, -Math.PI / 2, { fg: '#16171a', bg: '#e0b21a', font: CY, border: '#16171a' });
+  { const x = -k.W / 2 + 1.2, z = -2.2; k.block(steel, x, 3.5, z, 0.07, 7, 0.07, { col: false }); [0xf4f4f0, 0x1c3f94, 0xd62718].forEach((c, i) => k.prop(stdMat('flag' + c, { color: c, roughness: 0.8, side: THREE.DoubleSide }), new THREE.PlaneGeometry(2.1, 0.46), x + 1.1, 6.75 - i * 0.46, z)); }
   finishAlcoves(k);
   k.meta = { id: 'moscow', title: 'MOSCOW', sub: '14:10  ·  ROOFTOPS', look: 'steel', dusk: 0.12, sunElev: 50, light: { fogNear: 40, fogFar: 520 }, setpiece: { kind: 'gunship', side: k.r() < 0.5 ? -1 : 1, z: -29 }, music: 0.9 };
   return k.finish();
@@ -233,39 +250,65 @@ function hongkong(scene, seed, depth) {
 // ------------------------------------------------------------------------------------- 5. NORILSK, freight yard, snow, morning
 function norilsk(scene, seed, depth) {
   const k = new Kit(scene, { L: 46, W: 24, seed });
+  const FOG = [0.8, 0.84, 0.88];
   const snow = stdMat('nk:snow', { map: paintTex('nksnow', 512, '#dfe6ec', (x, S, r) => {
     for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(${r() < 0.6 ? '150,165,185' : '255,255,255'},${0.08 + r() * 0.14})`; x.beginPath(); x.ellipse(r() * S, r() * S, 16 + r() * 70, 8 + r() * 26, r() * 3, 0, 6.3); x.fill(); }
     x.strokeStyle = 'rgba(90,100,115,0.35)'; x.lineWidth = 9; for (const u of [0.38, 0.62]) { x.beginPath(); x.moveTo(S * u, 0); x.lineTo(S * u + 14, S); x.stroke(); }
+    for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(60,58,56,${0.1 + r() * 0.2})`; x.beginPath(); x.ellipse(r() * S, r() * S, 4 + r() * 16, 3 + r() * 8, r() * 3, 0, 6.3); x.fill(); } // soot from the smelter
   }), roughness: 0.95 });
-  k.block(snow, 0, -0.1, -k.L / 2, k.W + 30, 0.2, k.L + 30, { col: false, uv: 9 });
-  const CONT = [0x9a3324, 0x1f4f7a, 0x2f6b4a, 0xb8782a, 0x6a6e73, 0x7a2f55].map((c, i) => stdMat('nk:cont' + i, { color: c, map: paintTex('nkcont', 128, '#ffffff', (x, S) => { for (let i = 0; i < S; i += 8) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(i, 0, 3, S); } x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(0, 0, S, 5); }), roughness: 0.65, metalness: 0.35 }));
+  k.block(snow, 0, -0.1, -k.L / 2, k.W + 60, 0.2, k.L + 60, { col: false, uv: 9 });
+  const CONT = [0x9a3324, 0x1f4f7a, 0x2f6b4a, 0xb8782a].map((c, i) => stdMat('nk:cont' + i, { color: c, map: paintTex('nkcont', 128, '#ffffff', (x, S) => { for (let i = 0; i < S; i += 8) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(i, 0, 3, S); } x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(0, 0, S, 5); }), roughness: 0.65, metalness: 0.35 }));
   const steel = metalMat('nk', 0x6d747a, 0.55, 0.6), yellow = metalMat('nky', 0xd0a018, 0.55, 0.4), wood = stdMat('nk:wood', { color: 0x8a6e4a, roughness: 0.9 }), cap = stdMat('nk:cap', { color: 0xeef3f7, roughness: 1 });
-  const cont = (x, z, along, n = 1, col = true) => { // a stack of n containers, long axis along z or x
-    const w = along ? 2.44 : 6.06, d = along ? 6.06 : 2.44;
-    for (let i = 0; i < n; i++) k.block(k.pick(CONT), x, 1.3 + i * 2.6, z, w, 2.59, d, { col: col && i === 0, kind: 'cover', cmat: 'metal', uv: 2.6 });
-    if (col && n > 1) k.col.add([x - w / 2, 2.6, z - d / 2], [x + w / 2, n * 2.6, z + d / 2], { kind: 'cover', mat: 'metal' });
-    k.block(cap, x, n * 2.6 + 0.06, z, w * 0.96, 0.12, d * 0.96, { col: false });
+  // ---- BAYHEM's ISO containers (liveries, corrugation, rust): the yard walls and the stacks in it
+  const CL = 6.06, CW2 = 2.44, CH = 2.59, list = [];
+  const stack = (x, z, rot, n, kind = 'cover') => { // rot: long axis along z
+    for (let i = 0; i < n; i++) list.push({ x, z, tier: i, len: 20, rot, seed: (list.length * 7919 + seed * 131) >>> 0 });
+    const hx = rot ? CW2 / 2 : CL / 2, hz = rot ? CL / 2 : CW2 / 2;
+    k.col.add([x - hx, 0, z - hz], [x + hx, n * CH, z + hz], { kind, mat: 'metal' });
+    k.block(cap, x, n * CH + 0.05, z, hx * 1.92, 0.1, hz * 1.92, { col: false });
   };
-  // the yard walls are container stacks, two and three high, with gaps they come through
   for (const side of [-1, 1]) k.sideWall(side, alcoveZs(k, 2), (z0, z1) => {
-    for (let z = z0; z < z1 - 0.01;) { const len = Math.min(z1 - z, 6.06); const n = k.r() < 0.4 ? 3 : 2; for (let i = 0; i < n; i++) k.block(k.pick(CONT), side * (k.W / 2 + 1.22), 1.3 + i * 2.6, z + len / 2, 2.44, 2.59, len - 0.06, { col: i === 0, kind: 'bound', cmat: 'metal', uv: 2.6 }); k.col.add([side * (k.W / 2) + (side > 0 ? 0 : -2.44), 2.6, z], [side * (k.W / 2) + (side > 0 ? 2.44 : 0), 7.8, z + len], { kind: 'bound', mat: 'metal' }); k.block(cap, side * (k.W / 2 + 1.22), n * 2.6 + 0.06, z + len / 2, 2.3, 0.12, len - 0.2, { col: false }); z += len; }
+    for (let z = z0; z < z1 - 0.01;) { const len = Math.min(z1 - z, CL); if (len > 3) stack(side * (k.W / 2 + CW2 / 2), z + CL / 2 - (CL - len), true, k.r() < 0.45 ? 3 : 2, 'bound'); else k.col.add([side * (k.W / 2) - (side > 0 ? 0 : CW2), 0, z], [side * (k.W / 2) + (side > 0 ? CW2 : 0), 8, z + len], { kind: 'bound', mat: 'metal' }); z += len; }
   }, { aw: 2.6, ad: 2.4 });
-  for (const z of [0, -k.L]) { const zz = z === 0 ? 1.22 : -1.22; k.endWall(z, (x0, x1) => { for (let x = x0; x < x1 - 0.01;) { const len = Math.min(x1 - x, 6.06); for (let i = 0; i < 2; i++) k.block(k.pick(CONT), x + len / 2, 1.3 + i * 2.6, z + zz, len - 0.06, 2.59, 2.44, { col: i === 0, kind: 'bound', cmat: 'metal', uv: 2.6 }); k.block(cap, x + len / 2, 5.26, z + zz, len - 0.2, 0.12, 2.3, { col: false }); x += len; } }); }
+  for (const z of [0, -k.L]) { const zz = z === 0 ? CW2 / 2 : -CW2 / 2; k.endWall(z, (x0, x1) => { const lo = Math.min(x0, x1), hi = Math.max(x0, x1), n = Math.max(1, Math.round((hi - lo) / CL)); for (let i = 0; i < n; i++) stack(lo < 0 ? hi - CL / 2 - i * CL : lo + CL / 2 + i * CL, z + zz, false, 2, 'bound'); }); k.block(steel, 0, VEST.h + 0.9, z + zz, VEST.door + 1.2, 1.3, CW2, { col: false }); }
   k.vestibule('in'); k.vestibule('out');
-  k.scatter(5, 3.6, (x, z, i) => cont(x, z, i % 2 === 0, k.r() < 0.35 ? 2 : 1));
+  k.scatter(5, 3.6, (x, z, i) => stack(x, z, i % 2 === 0, k.r() < 0.35 ? 2 : 1));
+  // a second row of stacks behind the walls, so the yard goes on
+  for (const side of [-1, 1]) for (let z = -k.L - 8; z < 10; z += CL + 0.3) if (k.r() < 0.8) { const n = 1 + Math.floor(k.r() * 4); for (let i = 0; i < n; i++) list.push({ x: side * (k.W / 2 + CW2 * 1.5 + 0.6 + (k.r() < 0.4 ? CW2 + 0.2 : 0)), z, tier: i, len: 20, rot: true }); }
+  const field = buildContainerField(list, {}); k.root.add(field.root);
   k.scatter(8, 0.9, (x, z) => { const h = k.pick([0.8, 1.0, 1.2]); k.block(wood, x, h / 2, z, 1.2, h, 1.2, { kind: 'cover', cmat: 'wood', uv: 1.2 }); k.block(cap, x, h + 0.04, z, 1.1, 0.08, 1.1, { col: false }); });
-  // a forklift, floodlight masts, drums of diesel
   k.scatter(1, 1.6, (x, z) => { k.block(yellow, x, 0.7, z, 1.2, 1.0, 2.0, { kind: 'cover', cmat: 'metal' }); k.block(steel, x, 1.6, z - 0.2, 1.1, 0.9, 1.0, { col: false }); k.block(steel, x, 1.4, z + 1.1, 0.9, 2.8, 0.12, { col: false }); k.block(steel, x, 0.2, z + 1.7, 0.8, 0.06, 1.2, { col: false }); });
   const flood = glowMat('nk:flood', 0xf4f8ff, 2.2);
   for (const [x, z] of [[-k.W / 2 + 1.2, -10], [k.W / 2 - 1.2, -24], [-k.W / 2 + 1.2, -38]]) lamp(k, x, z, 8, flood, steel);
   k.drumCluster(k.range(-7, 7), -k.L * 0.62, 4); k.drumCluster(k.range(-7, 7), -k.L * 0.25, 2);
-  // the gantry: two legs and a beam across the yard with a container hanging from it (the set piece)
-  const gz = -k.L * 0.56, gx = k.range(-3, 3);
-  for (const s of [-1, 1]) k.block(yellow, s * (k.W / 2 - 0.5), 5, gz, 0.6, 10, 0.6, { kind: 'pole', cmat: 'metal' });
-  k.block(yellow, 0, 10.2, gz, k.W, 0.7, 0.9, { col: false });
+  // ---- the gantry: BAYHEM's rubber-tyred gantry crane straddling the yard, a box on its hook (the set piece)
+  const gz = -k.L * 0.56, gx = k.range(-3, 3), GS = 0.86;
+  { const rtg = buildRTG({ seed: seed + 1 }); rtg.root.scale.setScalar(GS); rtg.root.position.set(0, 0, gz); k.root.add(rtg.root);
+    rtg.setTrolley(Math.max(-9, Math.min(6.5, gx / GS))); rtg.setHoist(7.6 / GS);
+    for (const c of rtg.colliders) { if (Math.abs(c.min[0]) > 13 && Math.abs(c.max[0]) > 13) continue; k.col.add([c.min[0] * GS, 0, gz + c.min[2] * GS], [c.max[0] * GS, Math.min(8, c.max[1] * GS), gz + c.max[2] * GS], { kind: 'pole', mat: 'metal' }); }
+    for (const sx of [-1, 1]) k.claim(sx * 11.5 * GS, gz, 5.4); }
   k.claim(gx, gz, 3.8);
+  // ---- Norilsk: the nickel smelter's stacks pouring into the sky, the city's painted panel blocks,
+  //      heating mains on trestles (nothing is buried in permafrost), Cyrillic yard signs
+  for (const [x, z, h] of [[-70, -150, 130], [-38, -175, 150], [6, -160, 120], [95, -120, 110], [-120, -60, 100]]) chimney(k, x, 0, z, h, { r: 4, fog: FOG, haze: 0.62, smoke: 0x6e7074 });
+  for (const [x, z, w, d] of [[-60, -110, 60, 26], [30, -120, 44, 30], [80, -70, 30, 50]]) k.prop(hazeMat('nk:plant', 0x5a5650, FOG, 0.6), box(w, 26, d), x, 13, z);
+  const PASTEL = [panelMat('nkY', '#d9b24a'), panelMat('nkP', '#d48a84'), panelMat('nkT', '#6fb0a8'), panelMat('nkO', '#cf8648')];
+  for (const [x, z, w, fl, ry] of [[-44, -30, 36, 9, 0], [-52, 6, 54, 9, 1.57], [46, -44, 36, 9, 0], [58, -4, 54, 5, 1.57], [-30, -78, 54, 9, 0.2], [40, -84, 36, 12, -0.2], [70, 30, 36, 9, 0]]) {
+    const h = fl * 2.8, g = box(w, h, 12, 14); g.rotateY(ry); k.prop(k.pick(PASTEL), g, x, h / 2 + 1.5, z);
+    const st = box(w * 0.96, 1.5, 11); st.rotateY(ry); k.prop(hazeMat('nk:stilt', 0x3a3c40, FOG, 0.2), st, x, 0.75, z); // on piles over the permafrost
+  }
+  { const pipe = cached('nk:pipe', () => new THREE.MeshStandardMaterial({ color: 0xb8bcc0, metalness: 0.7, roughness: 0.4 })), z = -11.5, y = 8.6;
+    for (const dz of [0, 0.9]) { const g = new THREE.CylinderGeometry(0.34, 0.34, k.W + 30, 10); g.rotateZ(Math.PI / 2); k.prop(pipe, g, 0, y, z + dz); }
+    for (let x = -k.W / 2 - 12; x <= k.W / 2 + 12; x += 6) k.block(metalMat('nkr', 0x7a4a36, 0.8, 0.4), x, y, z + 0.45, 0.24, 0.9, 1.9, { col: false });
+    for (const sx of [-1, 1]) { k.block(steel, sx * (k.W / 2 + 3.4), y / 2, z + 0.45, 0.3, y, 0.3, { col: false }); k.block(steel, sx * (k.W / 2 + 3.4), y - 0.5, z + 0.45, 0.3, 0.2, 2.2, { col: false }); }
+    for (let x = -k.W / 2; x < k.W / 2; x += 0.7) if (k.r() < 0.5) { const h = 0.2 + k.r() * 0.7, g = new THREE.ConeGeometry(0.045, h, 4); g.rotateX(Math.PI); k.prop(cap, g, x, y - 0.34 - h / 2, z + (k.r() < 0.5 ? 0 : 0.9)); } }
+  const CY = '700 96px Oswald, "Arial Narrow", sans-serif';
+  signBoard(k, 'НОРИЛЬСК-ГРУЗОВОЙ', 0, 6.4, -k.L - 0.2, 9, 1.5, 0, { fg: '#f2f2ee', bg: '#1d4f8a', font: CY, sub: 'КОНТЕЙНЕРНАЯ ПЛОЩАДКА № 4', border: '#f2f2ee' });
+  signBoard(k, 'СТОЙ! ОПАСНАЯ ЗОНА', -k.W / 2 + 0.06, 2.0, -7, 3.2, 0.8, Math.PI / 2, { fg: '#16171a', bg: '#e0b21a', font: CY, border: '#16171a' });
+  signBoard(k, 'НЕ СТОЙ ПОД ГРУЗОМ', k.W / 2 - 0.06, 2.2, gz + 8, 3.4, 0.8, -Math.PI / 2, { fg: '#f2f2ee', bg: '#b8281c', font: CY, border: '#f2f2ee' });
+  signBoard(k, 'КУРИТЬ ЗАПРЕЩЕНО', k.W / 2 - 0.06, 2.0, -k.L + 6, 2.8, 0.7, -Math.PI / 2, { fg: '#b8281c', bg: '#f2f2ee', font: CY, border: '#b8281c' });
   finishAlcoves(k);
-  k.meta = { id: 'norilsk', title: 'NORILSK', sub: '09:30  ·  FREIGHT YARD  ·  −31°C', look: 'steel', dusk: 0.3, sunElev: 14, light: { sun: 0.7, hemi: 1.15, fog: [0.8, 0.84, 0.88], fogNear: 8, fogFar: 85 }, setpiece: { kind: 'drop', x: gx, z: gz, mats: CONT, steel }, music: 0.9, snow: true };
+  k.meta = { id: 'norilsk', title: 'NORILSK', sub: '09:30  ·  FREIGHT YARD  ·  −31°C', look: 'steel', dusk: 0.3, sunElev: 14, light: { sun: 0.7, hemi: 1.15, fog: FOG, fogNear: 10, fogFar: 135 }, setpiece: { kind: 'drop', x: gx, z: gz, mats: CONT, steel }, music: 0.9, snow: true };
   return k.finish();
 }
 
@@ -306,6 +349,8 @@ function losangeles(scene, seed, depth) {
   return k.finish();
 }
 
-export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles };
+export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles, chicago };
+// async art (Bayhem's lobby builds its marble textures asynchronously): wait for it before the first room
+export const preloadWorlds = () => Promise.all([preloadLobby()]);
 export const WORLD_IDS = Object.keys(WORLDS);
 export function buildWorld(id, scene, seed, depth) { const k = WORLDS[id](scene, seed, depth); k.root.visible = false; scene.add(k.root); return k; }
