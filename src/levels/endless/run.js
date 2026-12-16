@@ -60,7 +60,7 @@ export class Run {
   start() {
     const g = this.game;
     g.heart.enabled = true;
-    const p = g.pickups.spawn({ type: 'pistol', pos: g.headPos.clone(), vel: V(0, 0, 0), ammo: 15 }); this.player.right.receive(p);
+    for (const h of [this.player.right, this.player.left]) h.receive(g.pickups.spawn({ type: 'pistol', pos: g.headPos.clone(), vel: V(0, 0, 0), ammo: 15 }));
     this._enterRoom(true);
   }
 
@@ -273,7 +273,7 @@ export class Run {
     E.rig.position.set(0, 0, 2.0); this.player._rigPrev.copy(E.rig.position);
     this._applyWorld();
     hud.black.material.opacity = 1; this.blink = 0.4;
-    const p = g.pickups.spawn({ type: 'pistol', pos: V(0, 1.2, 1.5), vel: V(0, 0, 0), ammo: 15 }); this.player.right.receive(p);
+    for (const h of [this.player.right, this.player.left]) if (!h.held) h.receive(g.pickups.spawn({ type: 'pistol', pos: V(0, 1.2, 1.5), vel: V(0, 0, 0), ammo: 15 }));
     this._enterRoom(true);
   }
 

@@ -154,11 +154,21 @@ const STEEL_B = {
   sun: new THREE.Color(0.75, 0.82, 0.95), sunI: 1.0, hemiSky: new THREE.Color(0.5, 0.58, 0.68), hemiGround: new THREE.Color(0.2, 0.2, 0.22), hemiI: 1.25,
   fog: new THREE.Color(0.36, 0.4, 0.45), fogSun: [0.5, 0.55, 0.62], rim: [0.3, 0.35, 0.42],
 };
+// noon: hard clear daylight (k=0) -> the same sun going long and warm (k=1)
+const NOON_A = {
+  sun: new THREE.Color(1.0, 0.95, 0.84), sunI: 4.4, hemiSky: new THREE.Color(0.6, 0.72, 0.95), hemiGround: new THREE.Color(0.5, 0.43, 0.34), hemiI: 1.0,
+  fog: new THREE.Color(0.76, 0.78, 0.78), fogSun: [1.1, 1.05, 0.92], rim: [0.55, 0.52, 0.46],
+};
+const NOON_B = {
+  sun: new THREE.Color(1.0, 0.8, 0.6), sunI: 2.6, hemiSky: new THREE.Color(0.5, 0.6, 0.85), hemiGround: new THREE.Color(0.36, 0.3, 0.26), hemiI: 0.9,
+  fog: new THREE.Color(0.6, 0.6, 0.62), fogSun: [1.0, 0.8, 0.6], rim: [0.5, 0.42, 0.34],
+};
 const GOLD0 = { ...GOLD }, BLUE0 = { ...BLUE };
+export const clearShared = { value: 0 };
 export function setLook(name) {
-  const steel = name === 'steel';
-  lookShared.value = steel ? 1 : 0;
-  Object.assign(GOLD, steel ? STEEL_A : GOLD0); Object.assign(BLUE, steel ? STEEL_B : BLUE0);
+  const steel = name === 'steel', noon = name === 'noon';
+  lookShared.value = steel || noon ? 1 : 0; clearShared.value = noon ? 1 : 0;
+  Object.assign(GOLD, noon ? NOON_A : steel ? STEEL_A : GOLD0); Object.assign(BLUE, noon ? NOON_B : steel ? STEEL_B : BLUE0);
   FOG_AWAY.copy(GOLD.fog);
 }
 export function applyDusk(k, { sun, hemi, fog, renderer } = {}) {
@@ -190,6 +200,7 @@ uniform vec3 sunDir;
 uniform float time;
 uniform float dusk; // 0 = golden hour, 1 = blue hour (sun under the horizon)
 uniform float look; // 1 = REDLINE overcast
+uniform float clearSky; // 1 = REDLINE hard clear daylight
 varying vec3 vDir;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -250,13 +261,25 @@ vec3 skyCol(vec3 d){
     if (h < 0.0) o = mix(vec3(0.72, 0.74, 0.74), vec3(0.32, 0.33, 0.33), smoothstep(0.0, -0.2, h)) * mix(1.0, 0.6, dusk);
     c = mix(c, o, look);
   }
+  if (clearSky > 0.0) {
+    // hard clear daylight: deep blue overhead, a white dusty horizon, thin high cirrus, a white-hot sun
+    float hh3 = max(h, 0.0);
+    vec3 s = mix(vec3(0.80, 0.84, 0.86), vec3(0.15, 0.34, 0.70), smoothstep(0.0, 0.6, pow(hh3, 0.6)));
+    s += vec3(0.5, 0.46, 0.36) * pow(sa, 6.0) * 0.6 + vec3(1.2, 1.1, 0.9) * pow(sa, 80.0);
+    vec2 u3 = d.xz / (hh3 + 0.15);
+    float ci = smoothstep(0.5, 0.85, fbm(u3 * vec2(0.45, 1.9) + 40.0 + vec2(time * 0.003, 0.0))) * smoothstep(0.04, 0.3, hh3);
+    s = mix(s, vec3(0.95, 0.96, 0.97), ci * 0.55);
+    s = mix(s, vec3(30.0, 28.0, 24.0), smoothstep(0.99955, 0.99975, sa));
+    if (h < 0.0) s = mix(vec3(0.76, 0.78, 0.78), vec3(0.42, 0.42, 0.4), smoothstep(0.0, -0.2, h));
+    c = mix(c, s, clearSky);
+  }
   return c;
 }
 `;
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main(){
@@ -283,7 +306,7 @@ export function createSky() {
 export function createEnvironment(renderer) {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
     fragmentShader: skyGLSL + `void main(){ vec3 d = normalize(vDir); vec3 c = skyCol(d);
       // darker ground hemisphere so cars get a horizon line

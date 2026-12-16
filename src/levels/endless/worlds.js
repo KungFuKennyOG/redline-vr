@@ -3,7 +3,7 @@ import { box } from '../../geom.js';
 import { buildCivilian } from '../../vehicles.js';
 import { skylineTexture } from '../../textures.js';
 import { tokyo } from './tokyo/world.js';
-import { chicago, preloadLobby } from './lobby/world.js';
+import { tijuana } from './tijuana.js';
 import { buildContainerField } from './port/containers.js';
 import { buildRTG } from './port/cranes.js';
 import { hazeMat, panelMat, chimney, stalinTower, tvTower, onionChurch, signBoard, palm, hills, ridge } from './landmarks.js';
@@ -158,71 +158,6 @@ function moscow(scene, seed, depth) {
   { const x = -k.W / 2 + 1.2, z = -2.2; k.block(steel, x, 3.5, z, 0.07, 7, 0.07, { col: false }); [0xf4f4f0, 0x1c3f94, 0xd62718].forEach((c, i) => k.prop(stdMat('flag' + c, { color: c, roughness: 0.8, side: THREE.DoubleSide }), new THREE.PlaneGeometry(2.1, 0.46), x + 1.1, 6.75 - i * 0.46, z)); }
   finishAlcoves(k);
   k.meta = { id: 'moscow', title: 'MOSCOW', sub: '14:10  ·  ROOFTOPS', look: 'steel', dusk: 0.12, sunElev: 50, light: { fogNear: 40, fogFar: 520 }, setpiece: { kind: 'gunship', side: k.r() < 0.5 ? -1 : 1, z: -29 }, music: 0.9 };
-  return k.finish();
-}
-
-// ------------------------------------------------------------------------------------- 3. TIJUANA, mercado, golden hour
-function tijuana(scene, seed, depth) {
-  const k = new Kit(scene, { L: 44, W: 18, seed });
-  const ground = stdMat('tj:ground', { map: paintTex('tjground', 512, '#b59a78', (x, S, r) => {
-    x.strokeStyle = 'rgba(70,50,35,0.35)'; x.lineWidth = 2; for (let i = 0; i <= S; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, S); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(S, i); x.stroke(); }
-    for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(60,40,25,${0.05 + r() * 0.12})`; x.beginPath(); x.ellipse(r() * S, r() * S, 10 + r() * 40, 8 + r() * 24, r() * 3, 0, 6.3); x.fill(); }
-  }), roughness: 0.92 });
-  k.block(ground, 0, -0.1, -k.L / 2, k.W + 5, 0.2, k.L, { col: false, uv: 5 });
-  const stucco = [['#e0567a', 0xe0567a], ['#2fa7a0', 0x2fa7a0], ['#f0b83a', 0xf0b83a], ['#e87a3c', 0xe87a3c], ['#5a7fd6', 0x5a7fd6], ['#f2e6d0', 0xf2e6d0]].map(([css, hex], i) => stdMat('tj:st' + i, { map: paintTex('tjst' + i, 256, css, (x, S, r) => {
-    // doors, shutters, a painted dado, grime runs
-    x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(0, S * 0.78, S, S * 0.22);
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 3; i++) { x.fillStyle = r() < 0.5 ? '#3a2a20' : '#27424a'; x.fillRect(20 + i * 84, 24 + j * 110, 44, 64); x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(20 + i * 84, 24 + j * 110, 44, 4); }
-    for (let i = 0; i < 12; i++) { x.fillStyle = `rgba(40,25,15,${0.05 + r() * 0.08})`; x.fillRect(r() * S, 0, 2 + r() * 5, S * (0.3 + r() * 0.7)); }
-  }), roughness: 0.9 }));
-  const wood = stdMat('tj:wood', { color: 0x6e4a2a, roughness: 0.85 }), steel = metalMat('tj', 0x777b80, 0.6, 0.5);
-  for (const side of [-1, 1]) k.sideWall(side, alcoveZs(k, 2), (z0, z1) => {
-    for (let z = z0; z < z1 - 0.01;) { const len = Math.min(z1 - z, k.range(5, 9)), h = k.range(5.5, 9.5); k.block(k.pick(stucco), side * (k.W / 2 + 2.5), h / 2, z + len / 2, 5, h, len, { kind: 'bound', uv: 7 }); z += len; }
-  });
-  for (const z of [0, -k.L]) { const zz = z === 0 ? 2.5 : -2.5; k.endWall(z, (x0, x1) => k.block(stucco[5], (x0 + x1) / 2, 4, z + zz, x1 - x0, 8, 5, { kind: 'bound', uv: 7 }), () => k.block(stucco[5], 0, (8 + VEST.h) / 2 + 0.2, z + zz, VEST.door, 8 - VEST.h - 0.4, 5, { col: false, uv: 7 })); }
-  k.vestibule('in'); k.vestibule('out');
-  // market stalls: four posts, a striped awning, a table you can vault, crates of fruit
-  const AWN = [0xd83a3a, 0x2f8fd0, 0xf0c020, 0x38a860, 0xe86aa0, 0xf08030].map((c, i) => stdMat('tj:awn' + i, { color: c, roughness: 0.8, side: THREE.DoubleSide }));
-  const FRUIT = [0xe8a020, 0xc82a20, 0x58a030, 0xf0d040, 0x8a3a8a].map((c, i) => stdMat('tj:fr' + i, { color: c, roughness: 0.7 }));
-  const stalls = [];
-  k.scatter(8, 2.0, (x, z, i) => {
-    stalls.push([x, z]);
-    for (const [dx, dz] of [[-1.3, -0.9], [1.3, -0.9], [-1.3, 0.9], [1.3, 0.9]]) k.block(wood, x + dx, 1.2, z + dz, 0.08, 2.4, 0.08, { kind: 'pole', cmat: 'wood', data: { small: true } });
-    const g = box(3.0, 0.05, 2.3); g.rotateZ(0.12 * (x < 0 ? 1 : -1)); k.prop(AWN[i % AWN.length], g, x, 2.45, z);
-    k.block(wood, x, 0.42, z, 2.4, 0.84, 1.1, { kind: 'cover', cmat: 'wood', uv: 1.5 });
-    for (let j = 0; j < 3; j++) k.block(FRUIT[(i + j) % FRUIT.length], x - 0.8 + j * 0.8, 0.95, z, 0.6, 0.22, 0.8, { col: false });
-  });
-  // papel picado: strings of little flags across the street
-  const flag = AWN.map(m => m);
-  for (let z = -4; z > -k.L + 3; z -= 4.5) { k.block(steel, 0, 4.9, z, k.W, 0.015, 0.015, { col: false }); for (let x = -k.W / 2 + 0.5, i = 0; x < k.W / 2; x += 0.62, i++) { const g = new THREE.PlaneGeometry(0.42, 0.5); k.prop(flag[(i + Math.abs(z | 0)) % flag.length], g, x, 4.62 - Math.sin((x / k.W + 0.5) * Math.PI) * 0.3, z); } }
-  car(k, -k.W / 2 + 1.6, -k.L * 0.72, 0, 0); car(k, k.W / 2 - 1.6, -k.L * 0.28, Math.PI, 2);
-  k.scatter(6, 0.7, (x, z) => k.block(wood, x, 0.4, z, 0.9, 0.8, 0.9, { kind: 'cover', cmat: 'wood', uv: 1 }));
-  // the fireworks stall: the set piece. A stall stacked with drums.
-  const fz = -k.L * 0.58, fx = k.r() < 0.5 ? -3.5 : 3.5;
-  k.drumCluster(fx, fz, 6); k.drumCluster(-fx, -k.L * 0.3, 2);
-  { const g = box(3.4, 0.05, 2.6); k.prop(AWN[0], g, fx, 2.5, fz + 0.3); const m = signMat('cohetes', 'COHETES', '#ffe14a', '#b01818', { glow: 0.5 }); k.prop(m, box(2.6, 0.7, 0.06), fx, 2.95, fz + 1.5);
-    for (const [dx, dz] of [[-1.5, -0.9], [1.5, -0.9], [-1.5, 1.5], [1.5, 1.5]]) k.block(wood, fx + dx, 1.25, fz + dz, 0.08, 2.5, 0.08, { col: false }); }
-  // ---- Tijuana: hand-painted Spanish shop signs, the steel arch over the avenue, the house-covered hills, the flag, palms
-  { const TF = '400 96px Anton, Impact, sans-serif', SG = [['TAQUERÍA EL PAISA', '#fff4d8', '#c8281c', 'TACOS · BIRRIA · ASADA'], ['FARMACIA', '#ffffff', '#1c7a3c', 'DESCUENTO 70%'], ['CERVEZA FRÍA', '#ffe14a', '#1c3f8a', null], ['CASA DE CAMBIO', '#16171a', '#f0c020', 'DÓLARES · PESOS'], ['DENTISTA', '#1c4f9c', '#f4f0e6', 'DR. SALAZAR · 2º PISO'], ['MARISCOS', '#f4f0e6', '#2f8fd0', 'COCTELES · CEVICHE'], ['ABARROTES LUPITA', '#c8281c', '#f6e7c0', null], ['CURIOS', '#f6e7c0', '#7a2f8a', 'ARTESANÍAS'], ['LICORES', '#ffe14a', '#16171a', 'TEQUILA · MEZCAL']];
-    for (let i = 0; i < SG.length; i++) { const side = i % 2 ? 1 : -1, z = -3.5 - (i / SG.length) * (k.L - 7), [t, fg, bg, sub] = SG[(i + seed) % SG.length]; signBoard(k, t, side * (k.W / 2 - 0.04), 3.3 + (i % 3) * 0.5, z, 4.2, 1.1, side > 0 ? -Math.PI / 2 : Math.PI / 2, { fg, bg, font: TF, sub, glow: 0.15 }); }
-    const arch = cached('tj:arch', () => new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.85, roughness: 0.3 })), az = -k.L - 46, pts = [];
-    for (let i = 0; i <= 24; i++) { const t = i / 24 * 2 - 1; pts.push(new THREE.Vector3(t * 30, 58 * (1 - t * t), 0)); }
-    k.prop(arch, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 1.1, 8), 0, 0, az);
-    for (let i = 3; i < 22; i += 2) { const p = pts[i]; if (p.y < 20) continue; k.prop(arch, new THREE.CylinderGeometry(0.07, 0.07, p.y - 20, 4), p.x * 0.5, 20 + (p.y - 20) / 2, az); }
-    signBoard(k, 'TIJUANA', 0, 17, az, 16, 4.4, 0, { fg: '#ffffff', bg: '#101216', font: TF, sub: 'BIENVENIDOS', glow: 0.6 });
-    hills(k, 'tj', { cz: -k.L / 2, y0: -4, r: 520, h: 120, seed: 3, a0: 0, a1: Math.PI * 2, paint: (g, W, H, R) => {
-      const f = ridge(R), f2 = ridge(R);
-      for (const [fn, col, off] of [[f, 'rgba(190,150,110,0.95)', 0.05], [f2, 'rgba(168,128,92,1)', 0.3]]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.2 + off + fn(x / W) * 0.45)); g.lineTo(W, H); g.fill(); }
-      const PAL = ['#e8dcc8', '#d98a6a', '#7fb0c8', '#e8c060', '#c8d8a0', '#f0f0e8', '#d86a7a', '#9a8ad0'];
-      for (let i = 0; i < 2600; i++) { const x = R() * W, y = H * (0.5 + R() * 0.5); if (y < H * (0.5 + f2(x / W) * 0.45)) continue; g.fillStyle = PAL[R() * PAL.length | 0]; const w = 3 + R() * 5, h = 2.5 + R() * 3.5; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(40,30,24,0.6)'; g.fillRect(x + 1, y + 1, 1.5, 1.5); }
-    } });
-    const fx = 46, fz = -k.L - 20; k.prop(arch, new THREE.CylinderGeometry(0.4, 0.7, 62, 8), fx, 31, fz);
-    [0x0f6a3c, 0xf4f4f0, 0xc8281c].forEach((c, i) => k.prop(stdMat('tjflag' + c, { color: c, roughness: 0.8, side: THREE.DoubleSide }), new THREE.PlaneGeometry(7, 12), fx + 3.9 + i * 7, 54, fz));
-    k.prop(stdMat('tjflagE', { color: 0x7a5a2a, roughness: 0.8, side: THREE.DoubleSide }), new THREE.CircleGeometry(2.1, 12), fx + 10.9, 54, fz + 0.05);
-    for (const [x, z] of [[-k.W / 2 - 7, -6], [k.W / 2 + 7.5, -15], [-k.W / 2 - 8, -27], [k.W / 2 + 7, -38], [-k.W / 2 - 7.5, -44], [5, -k.L - 9]]) palm(k, x, 0, z, k.range(12, 15), (x * 31 + z) | 0);
-  }
-  finishAlcoves(k);
-  k.meta = { id: 'tijuana', title: 'TIJUANA', sub: '18:20  ·  MERCADO', look: 'gold', dusk: 0.08, sunElev: 16, flare: true, light: { fogNear: 30, fogFar: 320, exposure: 0.9 }, setpiece: { kind: 'fireworks', x: fx, z: fz }, music: 0.95 };
   return k.finish();
 }
 
@@ -425,8 +360,8 @@ function losangeles(scene, seed, depth) {
   return k.finish();
 }
 
-export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles, chicago };
+export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles };
 // async art (Bayhem's lobby builds its marble textures asynchronously): wait for it before the first room
-export const preloadWorlds = () => Promise.all([preloadLobby()]);
+export const preloadWorlds = () => Promise.resolve();
 export const WORLD_IDS = Object.keys(WORLDS);
 export function buildWorld(id, scene, seed, depth) { const k = WORLDS[id](scene, seed, depth); k.root.visible = false; scene.add(k.root); return k; }
