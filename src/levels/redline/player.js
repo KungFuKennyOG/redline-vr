@@ -31,6 +31,9 @@ class Hand {
     this.gloveRoot = new THREE.Group(); this.gloveRoot.add(this.glove.group);
     if (L) this.gloveRoot.scale.x = -1;
     if (L) this.rifle.holder.scale.x = -1; else this.launcher.holder.scale.x = -1;
+    // a mirrored gun mirrors its ammo counter too: flip that texture back so the digits read
+    const unmirror = (gn) => gn.model.group?.traverse?.(o => { const m = o.material; if (m && m.name === 'weaponHud' && m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.repeat.x = -1; m.map.offset.x = 1; m.map.needsUpdate = true; } });
+    unmirror(L ? this.rifle : this.launcher);
     this.holder.add(this.gloveRoot, this.rifle.holder, this.launcher.holder);
     this.palm = new THREE.Object3D(); this.palm.position.set(L ? -0.02 : 0.02, 0.0, 0.01); this.holder.add(this.palm);
     this.knuckles = new THREE.Object3D(); this.knuckles.position.set(0, 0.0, -0.05); this.holder.add(this.knuckles);

@@ -140,7 +140,7 @@ export class HUD {
     this.lastScore = -1; this.lastHp = -1; this.lastAmmo = '';
     // VR: no head-locked score panel (it sat in view the whole time). The same texture rides on the inside
     // of the left wrist instead, facing the eye, and only fades in when you glance at it.
-    const wg = new THREE.PlaneGeometry(0.105, 0.105 * 180 / 434), uv = wg.attributes.uv;
+    const wg = new THREE.PlaneGeometry(0.14, 0.14 * 180 / 434), uv = wg.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 434 / 512); // crop the unused right side of the canvas
     this.wrist = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ map: this.scoreTex, transparent: true, depthWrite: false, toneMapped: false, fog: false, opacity: 0 }));
     this.wrist.renderOrder = 150; this.wrist.frustumCulled = false; this.wrist.visible = false;
@@ -170,7 +170,8 @@ export class HUD {
     // keep score panel in the top-left corner for any aspect
     const halfH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * 1.2;
     const halfW = halfH * aspect;
-    this.scorePanel.position.set(-halfW + 0.24, halfH - 0.1, -1.2);
+    this.scorePanel.scale.setScalar(1.45);
+    this.scorePanel.position.set(-halfW + 0.3, halfH - 0.13, -1.2);
     this.boss.position.set(0, halfH - 0.09, -1.2);
     this.sub.position.set(0, -halfH + 0.13, -1.2);
     this.obj.position.set(0, halfH - 0.235, -1.2);

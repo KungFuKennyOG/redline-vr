@@ -88,7 +88,7 @@ export class SetPieces {
     const hit = [[mk(0, 0.2, -0.8), 1.9], [mk(0, 0.4, -3.4), 1.3], [mk(0, 0.4, 3.0), 1.1], [mk(0, 0.5, 6.5), 0.8]];
     const hp = mode === 'deck' ? (g.trailer ? 40 : 80) : 999;
     const H = this.heli = { m, hit, mode, pos: new THREE.Vector3(), vel: new THREE.Vector3(), yaw: 0, hp, maxHp: hp, phase: 'enter', t: 0, rocketT: 3, gunT: 2, burst: 0, wp: new THREE.Vector3(), wpT: 0, spin: 0, alive: true, bank: 0, pitch: 0, look: 0 };
-    if (mode === 'bridge') { H.pos.set(-40, -24, -40); H.yaw = Math.PI; } // under the bridge line, north side, nose to the glass (south)
+    if (mode === 'bridge') { H.pos.set(-28, -26, -32); H.yaw = Math.PI * 0.85; } // under the bridge line, north side, nose to the glass (south)
     else { H.pos.set(-30, 26, -120); H.yaw = 0; H.vel.set(0, 0, 30); }
     m.root.position.copy(H.pos);
     return H;
@@ -178,13 +178,13 @@ export class SetPieces {
       // rise up beside the glass, hang there until you've seen it, then walk the gun along the bridge behind you
       const B = BRIDGE;
       if (H.phase === 'enter') {
-        target.set(clamp(head.x - 6, B.x0 + 4, B.x1 - 4), 1.5, -36); speedK = 1.8; maxV = 16;
+        target.set(clamp(head.x + 11, B.x0 + 4, B.x1 + 3), 1.0, -30.5); speedK = 1.8; maxV = 16; // ahead-left of you, in the north glass
         if (H.t > 1.5 && !H.flyby) { H.flyby = true; g.audio.play('heli_flyby', { x: H.pos.x, y: H.pos.y, z: H.pos.z }); }
-        if (H.pos.y > -4) { H.look = looking(g, H.pos, 0.75) ? H.look + dt : H.look; if (H.look > 0.5 || H.t > 7 || g.auto && H.t > 4) { H.phase = 'strafe'; H.t = 0; H.sx = Math.max(B.x0 + 1, head.x - 9); g.events.push({ type: 'strafe' }); } }
+        if (H.pos.y > -4) { H.look = looking(g, H.pos, 0.75) ? H.look + dt : H.look; if (H.look > 0.5 || H.t > 7 || g.auto && H.t > 4) { H.phase = 'strafe'; H.t = 0; H.sx = Math.max(B.x0 + 1, head.x - 7); g.events.push({ type: 'strafe' }); } }
       } else if (H.phase === 'strafe') {
         // the stream of rounds chases you down the bridge (a bit slower than a jog), every pane it crosses goes
         H.sx += dt * 4.2;
-        target.set(H.sx - 4, 2.5, -34); speedK = 1.5;
+        target.set(clamp(H.sx + 8, B.x0, B.x1 + 6), 2.0, -31); speedK = 0.9; maxV = 6;
         H.aimAt = _v2.set(H.sx, 1.2, B.z).clone();
         H.gunT -= dt;
         if (H.gunT <= 0) {
@@ -221,8 +221,20 @@ export class SetPieces {
         H.spin = Math.min(5, H.spin + dt * 2.2); H.yaw += H.spin * dt;
         // the crash waits until you're looking (or 4 s): it limps along the north edge burning
         if (!H.commit) { H.lookT = looking(g, H.pos, 0.8) ? H.lookT + dt : 0; if (H.lookT > 0.3 || H.t > 4 || g.auto) H.commit = true; }
-        const goal = H.commit ? H.crash : _v.set(H.crash.x + Math.cos(H.t) * 8, 10, DECK.z0 - 12);
-        const sp = H.commit ? Math.min(26, 8 + H.t * 5) : 9;
+        if (H.commit && !H.scraped) { H.scrape ||= new THREE.Vector3(clamp(head.x, -24, 24), 1.6, DECK.z0 - 0.8); }
+        const goal = H.commit ? (H.scraped ? H.crash : H.scrape) : _v.set(H.crash.x + Math.cos(H.t) * 8, 10, DECK.z0 - 12);
+        if (H.commit && !H.scraped && H.pos.distanceTo(H.scrape) < 4) {
+          // tail rotor through the parapet: sparks, concrete, a second of slow-mo, then it drops off the edge
+          H.scraped = true;
+          const P = H.scrape.clone();
+          g.audio.play('metal_crash', { x: P.x, y: P.y, z: P.z, volume: 1 }); g.audio.play('collapse_impact', { x: P.x, y: P.y, z: P.z, volume: 0.8 });
+          for (let i = 0; i < 60; i++) g.fx.sparks.spawn({ x: P.x + range(-3, 3), y: P.y + range(-0.3, 0.6), z: P.z + range(-0.3, 0.6), vx: range(-7, 7), vy: range(1, 7), vz: range(0, 8), grav: -9.8, drag: 0.4, frame: CELL.SPARK, s0: 1, w: 0.1, len: 0.4, life: range(0.6, 1.6), r: 2.6, g: 1.6, b: 0.6, a: 0.9, fadeOut: 0.5, ground: true });
+          for (let i = 0; i < 8; i++) g.fx.spawnDebris(P, range(-4, 4), range(2, 6), range(1, 6), range(0.15, 0.4), false);
+          g.fx.smallExplosion(P, 0.9);
+          g.slowmo(1.1, 0.25, true);
+          H.vel.y = -2; H.vel.z = -8;
+        }
+        const sp = H.commit ? (H.scraped ? 24 : 16) : 9;
         _v2.subVectors(goal, H.pos).normalize(); H.vel.lerp(_v2.multiplyScalar(sp), 1 - Math.exp(-dt * 2.5));
         g.fx.trailEmit(H, m.smokePt.getWorldPosition(_v3), 0.6, (q) => { g.fx.flame(q, 1.2); g.fx.smoke(q, 1.6, 0.1, 3.5, 1, 0.85); }, 0);
         if (H.t > 0.8 && !H.tail && m.breakTail) { const tb = m.breakTail(); if (tb) { H.tail = { o: tb.object, v: tb.velocityHint.clone().add(H.vel), w: tb.spinHint.clone() }; g.fx.smallExplosion(tb.object.getWorldPosition(new THREE.Vector3()), 0.9); } }

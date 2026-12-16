@@ -544,7 +544,7 @@ export class Arena {
     for (let k = 0; k <= nb; k++) for (const s of [-1, 1]) { const g = box(0.09, h, 0.12); g.translate(B.x0 + k * bay, h / 2, z + s * hw); fr.push(g); }
     for (const s of [-1, 1]) for (const y of [0.06, 0.95, h - 0.05]) { const g = box(L, 0.08, 0.1); g.translate(cx, y, z + s * hw); fr.push(g); }
     const fm = new THREE.Mesh(merge(fr), steel); fm.castShadow = true; this.root.add(fm);
-    this.glassMat = new THREE.MeshPhysicalMaterial({ color: 0x9ab8c8, metalness: 0.05, roughness: 0.04, transparent: true, opacity: 0.18, envMapIntensity: 2.2, depthWrite: false, side: THREE.DoubleSide });
+    this.glassMat = new THREE.MeshPhysicalMaterial({ color: 0x9ab8c8, metalness: 0.05, roughness: 0.04, transparent: true, opacity: 0.3, envMapIntensity: 3.0, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false, side: THREE.DoubleSide });
     this.panes = [];
     const pg = new THREE.PlaneGeometry(bay - 0.09, h - 0.12);
     for (let k = 0; k < nb; k++) for (const s of [-1, 1]) {
@@ -615,7 +615,6 @@ export class Arena {
     const dav = new THREE.MeshStandardMaterial({ color: 0xd8a018, metalness: 0.4, roughness: 0.5 });
     const post = new THREE.Mesh(box(0.16, 2.5, 0.16), dav); post.position.set(A.x, 1.25, A.z - 0.25); post.castShadow = true; this.root.add(post);
     const arm = new THREE.Mesh(box(0.12, 0.12, 0.7), dav); arm.position.set(A.x, 2.45, A.z + 0.0); this.root.add(arm);
-    const end = new THREE.Mesh(box(0.2, 1.6, 0.2), dav); end.position.set(Bp.x, Bp.y - 0.8 + (R.y - (Bp.y - 1.6)) * 0, Bp.z); this.root.add(end);
     // the trolley you grab: a yellow handlebar on a pulley
     const trolley = new THREE.Group();
     const pul = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.05, 14), new THREE.MeshStandardMaterial({ color: 0x777777, metalness: 0.9, roughness: 0.3 })); pul.rotation.x = Math.PI / 2; trolley.add(pul);

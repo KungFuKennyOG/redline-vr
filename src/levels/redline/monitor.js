@@ -59,10 +59,10 @@ export class Monitor {
     x.translate(14, 6); x.scale(pk, pk); x.fillText(bpm, 0, 0);
     x.restore();
     x.globalAlpha = 1;
-    x.fillStyle = col[1]; x.font = '700 18px Oswald, sans-serif'; x.textBaseline = 'top';
-    x.fillText('BPM', 150, 14);
-    x.fillStyle = col[0]; x.font = '700 22px Oswald, sans-serif';
-    x.fillText(NAME[band], 202, 92 - 2);
+    x.fillStyle = col[1]; x.font = '700 22px Oswald, sans-serif'; x.textBaseline = 'top';
+    x.fillText('BPM', 152, 12);
+    x.fillStyle = col[0]; x.font = '700 26px Oswald, sans-serif';
+    x.fillText(NAME[band], 202, 90);
     // red-line tick: how far to 120 / 200
     const k = Math.min(1, heart.bpm / BAND.MAX);
     x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(14, 96, 176, 8);

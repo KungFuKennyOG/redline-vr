@@ -472,7 +472,7 @@ export class RedGame {
     for (const g of this.grenades) {
       g.life -= dt; g.vel.y -= 9.8 * dt;
       // the launcher's rounds steer onto a gunship inside ~14 degrees (in VR a moving helicopter at 30 m is a hard shot)
-      for (const tg of this.targets) if (tg.active() && tg.aim) { const sp = g.vel.length(); _v.subVectors(tg.aim(), g.pos); const d = _v.length(); _v.divideScalar(d || 1); if (d < 90 && _v.dot(_v2.copy(g.vel).divideScalar(sp)) > 0.94) g.vel.lerp(_v.multiplyScalar(sp), 1 - Math.exp(-dt * 7)); }
+      for (const tg of this.targets) if (tg.active() && tg.aim) { const sp = g.vel.length(); _v.subVectors(tg.aim(), g.pos); const d = _v.length(); _v.divideScalar(d || 1); if (d < 90 && _v.dot(_v2.copy(g.vel).divideScalar(sp)) > 0.95) g.vel.lerp(_v.multiplyScalar(sp), 1 - Math.exp(-dt * 5)); }
       const prev = _v2.copy(g.pos); g.pos.addScaledVector(g.vel, dt);
       _v.subVectors(g.pos, prev); const L = _v.length(); _v.divideScalar(L || 1);
       let boom = g.life <= 0;

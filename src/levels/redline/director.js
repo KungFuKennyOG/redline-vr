@@ -81,14 +81,14 @@ export class Director {
           H.drainMul = 0.8;
           hud.objective('Get off the bridge');
           later(0.6, () => { audio.play('heli_flyby', { x: -40, y: -10, z: -45, volume: 0.8 }); say('...What is that noise.', 2); });
-          later(1.4, () => this.sp.spawnHeli('bridge'));
+          later(1.4, () => { this.sp.spawnHeli('bridge'); if (A) { g.cinematicLook = this.sp.heli.pos; g.cinematicW = 3; } });
           A?.go([line(-38, -18.4, { slow: 0.5 })]);
         }, update: (t) => {
           for (const e of g.events) {
-            if (e.type === 'strafe') { say('RUN! Stairs, end of the bridge — GO!', 2.4); W.bridgeDark = true; A?.go([line(-31.5, -18.5, { sprint: true }), line(-27.6, -18.5, { sprint: true }), line(-24, -17, { sprint: true })]); }
+            if (e.type === 'strafe') { say('RUN! Stairs, end of the bridge — GO!', 2.4); W.bridgeDark = true; if (A) later(1.6, () => { g.cinematicLook = null; }); A?.go([line(-31.5, -18.5, { sprint: true }), line(-27.6, -18.5, { sprint: true }), line(-24, -17, { sprint: true })]); }
             if (e.type === 'heliLeave') later(0.5, () => say('It\'s pulling off. It\'ll be back. They always come back.', 3));
           }
-        }, until: (t) => hx() > TOWER.x1 + 0.6 || (t > 60 * T && !this.sp.heli) },
+        }, until: (t) => (t > 1 && hx() > TOWER.x1 + 0.6) || (t > 60 * T && !this.sp.heli) },
 
       // ---------------------------------------------------------------- 4. the deck: goons out of the far stairs and up the ramp; push east
       { name: 'deck', wp: V(10, 1.6, -11), arrive: true, hunt: true, music: 0.85, dusk: 0.2, enter: () => {
