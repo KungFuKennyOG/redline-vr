@@ -190,14 +190,16 @@ export function tools(k) {
   const paintM = cached('tj:paint', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   const P = (geo, hex, x, y, z, ry = 0) => k.prop(paintM, vc(geo, hex), x, y, z, ry);
-  const rod = (mat, p0, p1, r = 0.02, seg = 4) => { a.set(...p0); b.set(...p1); d.subVectors(b, a); const len = d.length(), g = new THREE.CylinderGeometry(r, r, len, seg, 1, true); q.setFromUnitVectors(UP, d.normalize()); g.applyQuaternion(q); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); k.add(mat, g); };
+  const rod = (mat, p0, p1, r = 0.02, seg = 4) => { a.set(...p0); b.set(...p1); if (k.lift && k.prof) { a.y += k.hAt(a.x, a.z); b.y += k.hAt(b.x, b.z); } d.subVectors(b, a); const len = d.length(), g = new THREE.CylinderGeometry(r, r, len, seg, 1, true); q.setFromUnitVectors(UP, d.normalize()); g.applyQuaternion(q); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); k.add(mat, g); };
   const sagLine = (mat, p0, p1, sag, r = 0.014, n = 7, each = null) => { let p = p0; for (let i = 1; i <= n; i++) { const t = i / n, nx = [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - sag * 4 * t * (1 - t), p0[2] + (p1[2] - p0[2]) * t]; rod(mat, p, nx, r, 3); if (each && i < n) each(nx); p = nx; } };
   return { P, rod, sagLine, paintM };
 }
 
 export function tijuana(scene, seed, depth) {
   const k = new Kit(scene, { L: 44, W: 18, seed }), HW = k.W / 2;
-  const paintM = cached('tj:paint', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  // the street climbs the hill: a long ramp, a terrace, a flight of steps, the upper market, a last rise to the hotel
+  k.setProfile([[0, 0], [-6, 0], [-14, 1.6], [-21.5, 1.6], [-26.5, 3.4], [-37, 3.4], [-41, 4.6], [-k.L, 4.6]]);
+  const { P, rod, sagLine } = tools(k);
   const steel = metalMat('tj', 0x8a8e92, 0.55, 0.6), dark = stdMat('tj:dark', { color: 0x1b1a19, roughness: 0.8 });
   const poleM = stdMat('tj:pole', { map: plainTex('pole', '#4c3b2c', 128, (g, S, R) => { for (let n = 0; n < 40; n++) { g.fillStyle = `rgba(20,14,10,${0.1 + R() * 0.2})`; g.fillRect(R() * S, 0, 1 + R() * 3, S); } }), roughness: 0.95 });
   const trim = stdMat('tj:trim', { map: plainTex('trim', '#b9b0a0'), roughness: 0.9 });
@@ -207,14 +209,8 @@ export function tijuana(scene, seed, depth) {
   const sarape = stdMat('tj:sarape', { map: stripes('sarape', ['#b8282a', '#e8a020', '#1f8f8a', '#f0e8d8', '#5a2f8a', '#2a2a2a', '#d8407e', '#3f963a', '#e8a020', '#b8282a', '#f0e8d8', '#2c68c4'], { n: 24, dirt: 0.2 }), roughness: 0.9, side: THREE.DoubleSide });
   const crateM = stdMat('tj:crate', { map: cached('tj:crateT', () => { const S = 256, c = makeCanvas(S, S), g = c.getContext('2d'), R = lcg(9); g.fillStyle = '#3a2a1c'; g.fillRect(0, 0, S, S); for (let y = 0; y < S; y += 43) { g.fillStyle = shade('#a8845a', 0.8 + R() * 0.3); g.fillRect(0, y + 3, S, 36); for (let n = 0; n < 30; n++) { g.fillStyle = `rgba(60,40,20,${0.08 + R() * 0.12})`; g.fillRect(R() * S, y + 3 + R() * 34, 10 + R() * 60, 1); } } g.fillStyle = '#8f6e48'; g.fillRect(0, 0, 26, S); g.fillRect(S - 26, 0, 26, S); return canvasTex(c); }), roughness: 0.9 });
   const bulb = glowMat('tjbulb', 0xffc470, 2.2), wire = dark;
-  const P = (geo, hex, x, y, z, ry = 0) => k.prop(paintM, vc(geo, hex), x, y, z, ry);
-  // a rod between two points
-  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-  const rod = (mat, a, b, r = 0.02, seg = 4) => { _a.set(...a); _b.set(...b); _d.subVectors(_b, _a); const len = _d.length(), g = new THREE.CylinderGeometry(r, r, len, seg, 1, true); _q.setFromUnitVectors(UP, _d.normalize()); g.applyQuaternion(_q); g.translate((_a.x + _b.x) / 2, (_a.y + _b.y) / 2, (_a.z + _b.z) / 2); k.add(mat, g); };
-  const sagLine = (mat, a, b, sag, r = 0.014, n = 7, each = null) => { let p = a; for (let i = 1; i <= n; i++) { const t = i / n, q = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t), a[2] + (b[2] - a[2]) * t]; rod(mat, p, q, r, 3); if (each && i < n) each(q); p = q; } };
-
   // ---- street
-  { const g = new THREE.PlaneGeometry(24, k.L + 0.4); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * k.L / 12); k.prop(groundMat(), g, 0, 0, -k.L / 2); }
+  k.ground(groundMat(), { x0: -12, x1: 12, uvW: 24, uvL: 12 }); k.steps(stdMat('tj:trim', { map: plainTex('trim', '#b9b0a0'), roughness: 0.9 }), -21.5, -26.5, -HW, HW);
 
   // ---- buildings: a body block plus a painted shopfront sheet, cornice, slab ledges, awnings, AC, roof clutter
   let bi = seed % 6;
@@ -230,7 +226,7 @@ export function tijuana(scene, seed, depth) {
   const building = (side, z0, len, floors, frontRow = true, xIn = HW, y0 = 0) => {
     const mi = bi++ % 6, H = G0 + FL * (floors - 1) + (floors === 3 ? 0.4 : 0), raw = (mi === 1 || mi === 4) && floors === 3, top = y0 + H + (floors === 3 ? 0 : 0.45), zc = z0 + len / 2, dep = frontRow ? 5 : 8;
     k.block(wallMat(mi), side * (xIn + dep / 2), top / 2, zc, dep, top, len, { kind: 'bound', uv: 4, col: frontRow });
-    sheet(mi, len, H, Math.floor(k.r() * 3), (g) => { g.rotateY(-side * Math.PI / 2); g.translate(side * (xIn - 0.02), y0 + H / 2, zc); });
+    sheet(mi, len, H, Math.floor(k.r() * 3), (g) => { g.rotateY(-side * Math.PI / 2); g.translate(side * (xIn - 0.02), y0 + H / 2 + k.hAt(0, zc), zc); });
     if (!raw) k.block(trim, side * (xIn - 0.07), top - 0.14, zc, 0.3, 0.28, len + 0.04, { col: false });
     for (let f = 1; f < floors; f++) k.block(trim, side * (xIn - 0.06), y0 + G0 + (f - 1) * FL, zc, 0.24, 0.16, len, { col: false });
     if (raw) for (let z = z0 + 0.2; z < z0 + len; z += 4) for (let j = 0; j < 4; j++) rod(dark, [side * (xIn + 0.1 + (j % 2) * 0.2), top, z + (j > 1 ? 0.2 : 0)], [side * (xIn + 0.1 + (j % 2) * 0.2) + k.range(-0.05, 0.05), top + k.range(0.6, 1.2), z + (j > 1 ? 0.2 : 0)], 0.012, 3);
@@ -262,7 +258,7 @@ export function tijuana(scene, seed, depth) {
     k.endWall(z, (x0, x1) => {
       const mi = (mi0 + (x0 < 0 ? 0 : 1)) % 6, len = x1 - x0, xc = (x0 + x1) / 2;
       k.block(wallMat(mi), xc, top / 2, z + dir * 2.5, len, top, 5, { kind: 'bound', uv: 4 });
-      sheet(mi, len, H, x0 < 0 ? 0 : 1, (g) => { if (dir > 0) g.rotateY(Math.PI); g.translate(xc, H / 2, z - dir * 0.02); });
+      sheet(mi, len, H, x0 < 0 ? 0 : 1, (g) => { if (dir > 0) g.rotateY(Math.PI); g.translate(xc, H / 2 + k.hAt(0, z + dir * 2.5), z - dir * 0.02); });
       k.block(trim, xc, top - 0.14, z - dir * 0.07, len + 0.04, 0.28, 0.3, { col: false });
       for (let f = 1; f < floors; f++) k.block(trim, xc, G0 + (f - 1) * FL, z - dir * 0.06, len, 0.16, 0.24, { col: false });
       roofClutter(xc + k.range(-2, 2), top, z + dir * k.range(1, 2.5));
@@ -313,7 +309,7 @@ export function tijuana(scene, seed, depth) {
     else if (type === 3) { const PN = [['#d8407e', '#e8a81c'], ['#1f9f98', '#ece6d6'], ['#e8a81c', '#2c68c4'], ['#7440a0', '#de5a22'], ['#3f963a', '#d8407e']]; for (let j = 0; j < 5; j++) { const c = PN[(j + i) % PN.length]; pinata(x - 1.1 + j * 0.55, hf - 0.62 - (j % 2) * 0.2, z + (j % 2 ? 0.75 : -0.5), c[0], c[1]); } for (let j = 0; j < 7; j++) P(new THREE.SphereGeometry(k.range(0.07, 0.11), 8, 6), GOODS[(j + i) % GOODS.length], x - 0.95 + j * 0.32, ty + 0.1, z + k.range(-0.3, 0.3)); }
     else { P(box(1.1, 0.05, 0.8), '#232326', x - 0.5, ty + 0.03, z); const sx = x + 0.7; rod(steel, [sx, ty, z], [sx, ty + 0.95, z], 0.012); P(new THREE.CylinderGeometry(0.2, 0.11, 0.52, 10), '#8f3a1c', sx, ty + 0.44, z); P(new THREE.CylinderGeometry(0.09, 0.11, 0.1, 8), '#d8b030', sx, ty + 0.76, z); P(box(0.34, 0.5, 0.04), '#b8b8b8', sx + 0.02, ty + 0.4, z - 0.3); for (let j = 0; j < 4; j++) { P(new THREE.CylinderGeometry(0.1, 0.075, 0.08, 10), '#d8d4c8', x - 0.9 + j * 0.27, ty + 0.1, z + 0.36); P(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 10), ['#a8281c', '#4f8a2a', '#e8e0d0', '#6a3a1c'][j], x - 0.9 + j * 0.27, ty + 0.14, z + 0.36); } for (let j = 0; j < 6; j++) P(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 8), '#d8b070', x - 0.85 + (j % 3) * 0.22, ty + 0.07, z - 0.2 + Math.floor(j / 3) * 0.2); }
   });
-  car(k, -HW + 3.3, -k.L * 0.72, 0, 0); car(k, HW - 3.3, -k.L * 0.28, Math.PI, 2);
+  car(k, -HW + 3.3, -34, 0, 0); car(k, HW - 3.3, -18, Math.PI, 2);
   // cover: slat crates, beer crates, tyres stacked outside the llantera
   k.scatter(6, 0.7, (x, z, i) => {
     const t = (i + seed) % 3;
@@ -326,7 +322,7 @@ export function tijuana(scene, seed, depth) {
   for (let n = 0; n < 16; n++) { const side = n % 2 ? 1 : -1, x = side * (HW - k.range(0.3, 0.7)), z = -k.range(2, k.L - 2); if (!k.clearOf(x, z, 0.3)) continue; const t = k.r(); if (t < 0.4) { const g = new THREE.SphereGeometry(0.3, 8, 6); g.scale(1, 0.55, 0.7); P(g, k.pick(['#c8b890', '#b0a078', '#d8d0b8']), x, 0.16, z, k.r() * 3); } else if (t < 0.7) P(new THREE.CylinderGeometry(0.17, 0.14, 0.34, 10), k.pick(['#2c5c96', '#b0342a', '#e6e1d4', '#3a7a48']), x, 0.17, z); else { const g = box(0.5, 0.06, 0.4); P(g, '#a88a5a', x, 0.03, z, k.r() * 3); } }
 
   // ---- the fireworks stall: the set piece
-  const fz = -k.L * 0.58, fx = k.r() < 0.5 ? -3.5 : 3.5;
+  const fz = -31, fx = k.r() < 0.5 ? -3.5 : 3.5;
   k.drumCluster(fx, fz, 6); k.drumCluster(-fx, -k.L * 0.3, 2);
   { for (const [dx, dz] of [[-1.6, -0.9], [1.6, -0.9], [-1.6, 1.6], [1.6, 1.6]]) rod(steel, [fx + dx, 0, fz + dz], [fx + dx, 2.6, fz + dz], 0.025, 6);
     const g = new THREE.PlaneGeometry(3.5, 2.8, 6, 5); g.rotateX(-Math.PI / 2); const p = g.attributes.position; for (let j = 0; j < p.count; j++) { const u = p.getX(j) / 1.75, v = p.getZ(j) / 1.4; p.setY(j, 2.62 - 0.14 * (1 - u * u) * (1 - v * v)); } g.computeVertexNormals(); k.prop(TARP[1], g, fx, 0, fz + 0.35);

@@ -131,12 +131,15 @@ function streetMat() {
 
 export function tokyo(scene, seed, depth) {
   const k = new Kit(scene, { L: 48, W: 11, seed }), HW = k.W / 2, { P, rod, sagLine } = tools(k);
+  // the alley climbs in three stair flights, level under the tracks
+  k.setProfile([[0, 0], [-9, 0], [-13, 1.5], [-22, 1.5], [-25, 2.7], [-38, 2.7], [-41, 3.6], [-k.L, 3.6]]);
   const dark = stdMat('tk2:dark', { color: 0x121316, roughness: 0.8 }), steel = metalMat('tk2', 0x70767c, 0.5, 0.6);
   const wallM = WALLT.map((c, i) => stdMat('tk2:wall' + i, { color: new THREE.Color(c).multiplyScalar(1.0), roughness: 0.8 }));
   const girder = stdMat('tk2:girder', { map: cached('tk2:girderT', () => { const S = 256, c = makeCanvas(S, S), g = c.getContext('2d'), R = lcg(8); g.fillStyle = '#3a4a44'; g.fillRect(0, 0, S, S); for (let n = 0; n < 300; n++) { g.fillStyle = `rgba(${R() < 0.5 ? '90,50,24' : '10,14,12'},${0.06 + R() * 0.14})`; g.beginPath(); g.ellipse(R() * S, R() * S, 3 + R() * 20, 3 + R() * 30, 0, 0, 6.3); g.fill(); } g.fillStyle = 'rgba(10,14,12,0.6)'; for (let x = 8; x < S; x += 16) for (const y of [10, 118, 138, 246]) { g.beginPath(); g.arc(x, y, 2.4, 0, 6.3); g.fill(); } g.fillRect(0, 126, S, 4); return canvasTex(c); }), roughness: 0.7, metalness: 0.4 });
   const lanternR = glowMat('tk2:lanR', 0xd82410, 0.85), lanternW = glowMat('tk2:lanW', 0xe8c890, 0.8), tube = glowMat('tk2:tube', 0xdff0ff, 1.2);
 
-  { const g = new THREE.PlaneGeometry(k.W + 4, k.L + 0.4); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) { uv.setX(i, (uv.getX(i) * (k.W + 4) - 2 + 0.5) / 12); uv.setY(i, uv.getY(i) * k.L / 12); } k.prop(streetMat(), g, 0, 0, -k.L / 2); }
+  k.ground(streetMat(), { x0: -HW - 2, x1: HW + 2, uvW: 12, uvL: 12, u0: -1.5 / 12 });
+  { const st = stdMat('tk2:step', { color: 0x6a6c70, roughness: 0.7 }); for (const [a, b] of [[-9, -13], [-22, -25], [-38, -41]]) { k.steps(st, a, b, -HW, HW); const rm = k.hAt(0, (a + b) / 2); for (const x of [-1.2, 1.2]) rod(steel, [x, 0.9, a + 0.2], [x, 0.9, b - 0.2], 0.025, 6); } }
 
   // ---- buildings
   let bi = seed % 4; const zv = -k.L * 0.56; // the viaduct crosses here
@@ -146,7 +149,7 @@ export function tokyo(scene, seed, depth) {
   const building = (side, z0, len, floors) => {
     const mi = bi++ % 4, H = TG + TF * (floors - 1), top = H + 0.5, zc = z0 + len / 2;
     k.block(wallM[mi], side * (HW + 3), top / 2, zc, 6, top, len, { kind: 'bound' });
-    face(mi, len, H, Math.floor(k.r() * 3), (g) => { g.rotateY(-side * Math.PI / 2); g.translate(side * (HW - 0.02), H / 2, zc); });
+    face(mi, len, H, Math.floor(k.r() * 3), (g) => { g.rotateY(-side * Math.PI / 2); g.translate(side * (HW - 0.02), H / 2 + k.hAt(0, zc), zc); });
     k.block(dark, side * (HW - 0.06), top - 0.12, zc, 0.28, 0.24, len, { col: false });
     for (let z = z0; z < z0 + len - 3.9; z += 4) {
       const t = k.r();
@@ -172,7 +175,7 @@ export function tokyo(scene, seed, depth) {
     k.endWall(z, (x0, x1) => {
       const mi = (mi0 + (x0 < 0 ? 0 : 1)) % 4, len = x1 - x0, xc = (x0 + x1) / 2;
       k.block(wallM[mi], xc, top / 2, z + dir * 3, len, top, 6, { kind: 'bound' });
-      face(mi, len, H, x0 < 0 ? 0 : 2, (g) => { if (dir > 0) g.rotateY(Math.PI); g.translate(xc, H / 2, z - dir * 0.02); });
+      face(mi, len, H, x0 < 0 ? 0 : 2, (g) => { if (dir > 0) g.rotateY(Math.PI); g.translate(xc, H / 2 + k.hAt(0, z + dir * 3), z - dir * 0.02); });
       for (let j = 0; j < 4; j++) lantern(xc - 1.2 + j * 0.8, 2.25, z - dir * 0.5, j % 2 === 0);
     }, () => k.block(dark, 0, (top + VEST.h) / 2 + 0.2, z + dir * 3, VEST.door, top - VEST.h - 0.4, 6, { col: false }));
     signBoard(k, z === 0 ? '非常口' : '出口  EXIT', 0, VEST.h + 0.4, z - dir * 0.05, 1.7, 0.5, dir > 0 ? Math.PI : 0, { fg: '#ffffff', bg: '#1c8a4a', font: `900 96px ${JP}`, glow: 1 });
@@ -186,7 +189,7 @@ export function tokyo(scene, seed, depth) {
     for (let x = -60; x <= 60; x += 20) for (const s of [-1, 1]) rod(steel, [x, y + 1.8, zv - 3.25 + s * 3.4], [x, y + 6.5, zv - 3.25 + s * 3.4], 0.07, 6);
     sagLine(dark, [-70, y + 6.2, zv - 3.25], [70, y + 6.2, zv - 3.25], 0.2, 0.02, 8);
     const tm = cached('tk2:train', () => { const c = makeCanvas(1024, 64), g = c.getContext('2d'); g.fillStyle = '#b8bcc0'; g.fillRect(0, 0, 1024, 64); g.fillStyle = '#3a9a4a'; g.fillRect(0, 44, 1024, 6); for (let n = 0; n < 5; n++) { const x0 = n * 205; g.fillStyle = '#16181c'; g.fillRect(x0 + 200, 0, 5, 64); for (let w = 0; w < 6; w++) { g.fillStyle = '#fff6dc'; g.fillRect(x0 + 10 + w * 32, 10, 24, 26); } g.fillStyle = '#e8ecf0'; for (const dx of [58, 122]) g.fillRect(x0 + dx + 14, 8, 2, 48); } const t = canvasTex(c, { repeat: false }); return new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.9, roughness: 0.4, metalness: 0.3 }); });
-    const train = new THREE.Mesh(box(100, 2.9, 2.8), tm); train.position.set(-200, y + 2.0, zv - 3.25); k.root.add(train);
+    const train = new THREE.Mesh(box(100, 2.9, 2.8), tm); train.position.set(-200, y + 2.0 + k.hAt(0, zv), zv - 3.25); k.root.add(train);
     let tt = 3; k.anim.push((dt) => { tt += dt; const ph = tt % 13; train.position.x = ph < 7 ? -200 + ph * 58 : 400; train.visible = ph < 7; }); }
 
   // ---- concrete poles, transformers, a canopy of wires
@@ -203,7 +206,7 @@ export function tokyo(scene, seed, depth) {
   for (let n = 0; n < 5; n++) { const side = n % 2 ? 1 : -1, z = -5 - n * 8.6 - k.range(0, 2), x = side * (HW - 0.42); if (!k.clearOf(x, z, 0.8) || Math.abs(z - zv) < 2 || Math.abs(z - zv + 6.5) < 2) continue; const cnt = 1 + Math.floor(k.r() * 2);
     for (let j = 0; j < cnt; j++) { const vz = z - j * 1.06, g = new THREE.PlaneGeometry(1.0, 1.85); g.rotateY(-side * Math.PI / 2); k.prop(vendMat((n + j) % 3), g, x - side * 0.36, 0.95, vz); P(box(0.7, 1.9, 1.02), ['#d8d8d4', '#a81c18', '#183c80'][(n + j) % 3], x, 0.95, vz); }
     k.col.add([x - 0.38, 0, z - (cnt - 1) * 1.06 - 0.52], [x + 0.38, 1.9, z + 0.52], { kind: 'cover', mat: 'metal' }); k.claim(x, z - (cnt - 1) * 0.53, 0.6 + cnt * 0.5); }
-  car(k, -2.2, -k.L * 0.44, 0, 1); car(k, 2.4, -k.L * 0.8, Math.PI, 2);
+  car(k, -2.2, -k.L * 0.37, 0, 1); car(k, 2.4, -k.L * 0.7, Math.PI, 2);
   const cover = (x, z, i) => {
     const t = i % 3;
     if (t === 0) { for (let j = 0; j < 3; j++) for (const [dx, dz] of [[-0.23, -0.23], [0.23, -0.23], [-0.23, 0.23], [0.23, 0.23]]) P(box(0.43, 0.25, 0.43), (j + (dx > 0 ? 1 : 0)) % 2 ? '#c8a020' : '#1c4a9a', x + dx, 0.13 + j * 0.265, z + dz); }

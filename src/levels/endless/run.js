@@ -113,7 +113,7 @@ export class Run {
     // who is already in there
     for (let i = 0; i < D.start; i++) { const [x, z] = this._freeSpot(-k.L + 5, -k.L * 0.38); this._spawn({ x, z, delay: 0.6 + i * 0.25, gunType: i === 0 && D.launcher ? 'launcher' : undefined, hp: i === 0 && D.launcher ? 1.5 : undefined }); }
     // something to pick up early, and a shot of adrenaline deeper in
-    const [lx, lz] = this._freeSpot(-9, -4); { const uzi = chance(0.5); g.pickups.spawn({ type: uzi ? 'uzi' : 'pistol', pos: V(lx, 0.6, lz), vel: V(0, 0, 0), ammo: uzi ? 32 : 15 }); }
+    const [lx, lz] = this._freeSpot(-9, -4); { const uzi = chance(0.5); g.pickups.spawn({ type: uzi ? 'uzi' : 'pistol', pos: V(lx, k.hAt(lx, lz) + 0.6, lz), vel: V(0, 0, 0), ammo: uzi ? 32 : 15 }); }
     const [sx, sz] = this._freeSpot(-k.L * 0.7, -k.L * 0.45); g.pickups.spawn({ type: 'syringe', pos: V(sx, 0.6, sz), vel: V(0, 0, 0) });
     this._setpiece();
     this.E.audio.setMusicIntensity(m.music ?? 0.9);
@@ -227,7 +227,7 @@ export class Run {
     g.rebind(this.kit);
     this.loco.world = this.kit.col;
     old.dispose();
-    E.rig.position.z += dz; this.player._rigPrev.copy(E.rig.position); if (g._lastHead) g._lastHead.z += dz;
+    E.rig.position.z += dz; E.rig.position.y -= old.hEnd || 0; g.headPos.y -= old.hEnd || 0; this.player._rigPrev.copy(E.rig.position); if (g._lastHead) g._lastHead.z += dz;
     g.headPos.z += dz;
     this._applyWorld();
     this.blink = 0.22; E.hud.black.material.opacity = 1;
@@ -391,7 +391,7 @@ export class Run {
     const g = this.game, k = this.kit, v = buildSUV();
     v.root.traverse(q => { if (q.isMesh) q.castShadow = q !== v.blob; });
     const x = -2.6, S = { z: -k.L + 3.5, sp: 0 };
-    v.root.position.set(x, 0, S.z); v.root.rotation.y = Math.PI; g.scene.add(v.root);
+    v.root.position.set(x, k.hAt(x, S.z), S.z); v.root.rotation.y = Math.PI; g.scene.add(v.root);
     const beam = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, opacity: 0.9, fog: false })); beam.scale.set(2.2, 0.5, 0.3); beam.position.set(0, 0.85, -2.5); v.root.add(beam);
     return {
       update: (dt) => {
@@ -403,7 +403,7 @@ export class Run {
         }
         if (s.phase === 'go') {
           S.sp = Math.min(23, S.sp + dt * 20); S.z += S.sp * dt;
-          v.root.position.z = S.z; for (const w of v.wheels || []) w.rotation.x -= S.sp * dt / 0.4;
+          v.root.position.z = S.z; v.root.position.y = k.hAt(x, S.z); v.root.rotation.x = Math.atan2(k.hAt(x, S.z - 1.5) - k.hAt(x, S.z + 1.5), 3); for (const w of v.wheels || []) w.rotation.x -= S.sp * dt / 0.4;
           g.audio.setLoop('suv', { x, y: 0.5, z: S.z, volume: 1 });
           for (const so of g.soldiers) if (so.alive && Math.abs(so.pos.x - x) < 1.5 && Math.abs(so.pos.z - S.z - 1) < 2.6) g.killSoldier(so, V(range(-0.5, 0.5), 0.8, 1).normalize(), 4, 'boom', 'ROAD KILL');
           for (const d of g.drums) if (d.state !== 'gone' && Math.abs(d.pos.x - x) < 1.4 && Math.abs(d.pos.z - S.z - 2) < 1.5) g.igniteDrum(d, 0);
@@ -428,7 +428,7 @@ export class Run {
 
   // ---- TIJUANA: the fireworks stall. Somebody was always going to shoot it.
   _mkFireworks(o) {
-    const g = this.game, P = V(o.x, 1.2, o.z);
+    const g = this.game, P = V(o.x, 1.2 + this.kit.hAt(o.x, o.z), o.z);
     const COL = [[3, 0.4, 0.3], [0.4, 2.6, 0.6], [0.5, 0.9, 3], [3, 2.4, 0.4], [2.6, 0.5, 2.6]];
     const rockets = [];
     const burst = (p, c) => { for (let i = 0; i < 26; i++) { _v.set(range(-1, 1), range(-1, 1), range(-1, 1)).normalize().multiplyScalar(range(5, 11)); g.fx.sparks.spawn({ x: p.x, y: p.y, z: p.z, vx: _v.x, vy: _v.y, vz: _v.z, grav: -4, drag: 1.6, frame: CELL.SPARK, s0: 1, w: 0.05, life: range(0.6, 1.3), r: c[0], g: c[1], b: c[2], a: 1, fadeOut: 0.5 }); } g.fx.main.spawn({ x: p.x, y: p.y, z: p.z, frame: CELL.GLOW, s0: 2.5, s1: 5, life: 0.25, r: c[0], g: c[1], b: c[2], a: 0.9, fadeOut: 0.7 }); g.audio.play('explosion_small', { x: p.x, y: p.y, z: p.z, volume: 0.6, pitch: range(1.3, 1.9) }); };

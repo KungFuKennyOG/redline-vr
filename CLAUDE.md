@@ -27,3 +27,9 @@
   no chrome gradients, no glow, no rounded pills. Barlow Condensed italic 900 for callouts and titles, IBM Plex Mono
   for data. Helpers `FD/FB/FM/RED/INK` are exported from src/hud.js. Anton/Oswald remain for in-world signage only.
 - Commits end with the session's Co-Authored-By / Claude-Session trailer lines.
+- Height (Kenny, 2026-12-16: "there's no verticality"): `k.setProfile([[z, h], ...], pits)` right after `new Kit`
+  gives the room a height field (`k.hAt(x, z)`); while `k.lift` is on, blocks, props, colliders, drums, panes, cars and
+  `tools(k)` rods stand on it automatically (set `k.lift = false` around ceilings and anything authored in absolute y).
+  `k.ground(mat, opts)` draws the floor, `k.steps(mat, z0, z1)` draws stairs over a ramp (collision stays a ramp).
+  Meshes added straight to `k.root`, facade sheets and set-piece heights need `+ k.hAt(...)` by hand. The exit may be
+  higher than the entry: the swap subtracts `kit.hEnd`. Flat so far: Moscow (has leaps), Hong Kong, Los Angeles.

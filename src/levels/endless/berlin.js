@@ -43,8 +43,10 @@ export function berlin(scene, seed, depth) {
   const black = stdMat('bl:black', { color: 0x0c0c0e, roughness: 0.7 }), steel = metalMat('bl', 0x5a5e64, 0.45, 0.7), truss = metalMat('bl:tr', 0x9a9ea4, 0.4, 0.8);
   const mag = glowMat('bl:mag', 0xff1e6a, 1.6), cyan = glowMat('bl:cy', 0x1ee0ff, 1.5), vio = glowMat('bl:vi', 0x8a2eff, 1.7), warm = glowMat('bl:warm', 0xffa850, 1.3), redL = glowMat('bl:red', 0xff1808, 1.4);
   const GL = [mag, cyan, vio];
-  k.block(floorM, 0, -0.1, -k.L / 2, k.W + 5, 0.2, k.L, { col: false, uv: 4 });
-  k.block(black, 0, H + 0.15, -k.L / 2, k.W + 6, 0.3, k.L + 8, { col: false });
+  // a sunken dance floor in the middle, a raised stage across the far end
+  k.setProfile([[0, 0], [-34.5, 0], [-37, 1.2], [-k.L, 1.2]], [{ x0: -4.4, x1: 4.4, z0: -32, z1: -10, h: -0.9, r: 1.8 }]);
+  k.ground(floorM, { uvW: 4, uvL: 4 }); k.steps(concD, -34.5, -37);
+  k.lift = false; k.block(black, 0, H + 0.15, -k.L / 2, k.W + 6, 0.3, k.L + 8, { col: false }); k.lift = true;
   // ---- shell: concrete walls with light slots, doorways the goons come through lit red
   for (const side of [-1, 1]) k.sideWall(side, alcoveZs(k, 2), (z0, z1) => {
     k.block(conc, side * (HW + 0.5), H / 2, (z0 + z1) / 2, 1, H, z1 - z0, { kind: 'bound', uv: 4 });
@@ -60,7 +62,7 @@ export function berlin(scene, seed, depth) {
   const cz = []; for (let z = -6; z > -k.L + 4; z -= 8) cz.push(z);
   for (const z of cz) for (const sx of [-1, 1]) { const x = sx * 5.2; k.block(concD, x, H / 2, z, 0.8, H, 0.8, { kind: 'wall', uv: 3 }); k.claim(x, z, 0.9); k.block(GL[(Math.abs(z) / 8 | 0) % 3], x, 3.0, z, 0.86, 0.06, 0.86, { col: false }); k.block(black, x, 0.5, z, 0.9, 1.0, 0.9, { col: false }); }
   // ---- the dance floor: LED tiles between the columns
-  { const z0 = -32, z1 = -10, g = new THREE.PlaneGeometry(8.4, z1 - z0); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 8.4 / 6.4, uv.getY(i) * (z1 - z0) / 6.4); k.prop(floorLed(), g, 0, 0.012, (z0 + z1) / 2); k.block(steel, 0, 0.01, (z0 + z1) / 2, 8.7, 0.02, z1 - z0 + 0.3, { col: false }); }
+  { const z0 = -30.2, z1 = -11.8, g = new THREE.PlaneGeometry(5.2, z1 - z0); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.2 / 5.2, uv.getY(i) * (z1 - z0) / 5.2); k.prop(floorLed(), g, 0, 0.014, (z0 + z1) / 2); }
   // ---- the bar down the right wall: counter you can vault, taps, a lit bottle wall behind glass you can shoot out
   { const bx = HW - 2.2, z0 = -30, z1 = -12, len = z1 - z0, zc = (z0 + z1) / 2, glass = cached('bl:glass', () => new THREE.MeshStandardMaterial({ color: 0xa8c8e8, transparent: true, opacity: 0.14, roughness: 0.05, metalness: 0.6, depthWrite: false }));
     k.block(black, bx, 0.55, zc, 0.8, 1.1, len, { kind: 'cover', cmat: 'wood' }); k.block(stdMat('bl:top', { color: 0x3a2414, roughness: 0.25, metalness: 0.2 }), bx, 1.13, zc, 1.0, 0.06, len + 0.2, { col: false }); k.block(mag, bx - 0.41, 0.12, zc, 0.03, 0.05, len, { col: false }); k.block(warm, bx - 0.45, 1.06, zc, 0.03, 0.03, len, { col: false });
@@ -82,6 +84,7 @@ export function berlin(scene, seed, depth) {
     k.block(black, 0, 3.95, z + 0.8, 3.2, 1.0, 0.7, { col: false }); k.block(cyan, 0, 3.6, z + 1.16, 3.2, 0.05, 0.02, { col: false }); for (const dx of [-0.9, 0.9]) P(new THREE.CylinderGeometry(0.32, 0.32, 0.05, 16), '#2a2a2e', dx, 4.48, z + 0.8); P(box(0.7, 0.08, 0.5), '#3a3a40', 0, 4.49, z + 0.8);
     const g = new THREE.PlaneGeometry(15, 5.2); k.prop(ledWall(), g, 0, 6.2, -k.L + 0.04); const lw = ledWall(); let t = 0; k.anim.push((dt) => { t += dt; lw.emissiveIntensity = 0.85 + 0.45 * Math.pow(Math.max(0, Math.sin(t * 13.6)), 6); lw.emissiveMap.offset.x = Math.floor(t * 4) * 0.03125; }); }
   // ---- ceiling: ducts, a truss grid, tube lights, lasers and beams turning in the haze
+  k.lift = false;
   for (const x of [-6.5, 6.5]) { const g = new THREE.CylinderGeometry(0.5, 0.5, k.L, 10); g.rotateX(Math.PI / 2); k.prop(steel, g, x, H - 0.8, -k.L / 2); }
   for (const z of cz) { k.block(truss, 0, H - 1.5, z, k.W, 0.3, 0.3, { col: false }); for (let x = -HW + 1; x < HW; x += 2) k.block(GL[(Math.abs(x + z) | 0) % 3], x, H - 1.72, z, 1.2, 0.06, 0.08, { col: false }); }
   { const beamM = (c) => cached('bl:beam' + c, () => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.11, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
@@ -101,8 +104,8 @@ export function berlin(scene, seed, depth) {
     const ball = add(new THREE.SphereGeometry(0.85, 20, 14), ballM, 0, -1.25, 0); add(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 5), black, 0, -0.2, 0);
     k.anim.push((dt) => { ball.rotation.y += dt * 0.8; }); }
   for (const dx of [-2.8, 2.8]) rod(steel, [gx + dx, RY + 0.4, gz], [gx + dx, H, gz], 0.02);
-  k.claim(gx, gz, 3.4);
+  k.lift = true;
   finishAlcoves(k);
-  k.meta = { id: 'berlin', title: 'BERLIN', sub: '03:10  ·  TURBINENHALLE', look: 'steel', dusk: 0.6, sunElev: 60, light: { sun: 0.05, hemi: 1.7, sky: 0.04, fog: [0.15, 0.06, 0.19], fogNear: 6, fogFar: 100, exposure: 1.2 }, setpiece: { kind: 'drop', x: gx, z: gz, y: RY, body: rig, rest: 1.7, h: 1.2 }, music: 1.0, interior: true };
+  k.meta = { id: 'berlin', title: 'BERLIN', sub: '03:10  ·  TURBINENHALLE', look: 'steel', dusk: 0.6, sunElev: 60, light: { sun: 0.05, hemi: 1.7, sky: 0.04, fog: [0.15, 0.06, 0.19], fogNear: 6, fogFar: 100, exposure: 1.2 }, setpiece: { kind: 'drop', x: gx, z: gz, y: RY, body: rig, rest: 1.7 + k.hAt(gx, gz), h: 1.2 }, music: 1.0, interior: true };
   return k.finish();
 }

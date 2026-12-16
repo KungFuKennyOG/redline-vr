@@ -181,14 +181,14 @@ function slab(o, d, mn, mx, tMax) {
 //  Navigation grid (one walkable floor at a given height) with A* + string pulling
 // =====================================================================================
 export class NavGrid {
-  constructor(world, { x0, z0, x1, z1, y = 0, cell = 1, clearance = 0.45, height = 1.7, walkable = null }) {
+  constructor(world, { x0, z0, x1, z1, y = 0, cell = 1, clearance = 0.45, height = 1.7, walkable = null, heightFn = null }) {
     this.w = world; this.x0 = x0; this.z0 = z0; this.cell = cell; this.y = y;
     this.nx = Math.ceil((x1 - x0) / cell); this.nz = Math.ceil((z1 - z0) / cell);
     this.block = new Uint8Array(this.nx * this.nz);
     const r = clearance;
     for (let k = 0; k < this.nz; k++) for (let i = 0; i < this.nx; i++) {
       const cx = x0 + (i + 0.5) * cell, cz = z0 + (k + 0.5) * cell;
-      let b = walkable && !walkable(cx, cz) ? 1 : 0;
+      let b = walkable && !walkable(cx, cz) ? 1 : 0; const y = heightFn ? heightFn(cx, cz) : this.y;
       if (!b) world.query(cx - r, cz - r, cx + r, cz + r, (bx) => {
         if (bx.data.noBlock || bx.max.y <= y + 0.25 || bx.min.y >= y + height) return;
         if (cx + r > bx.min.x && cx - r < bx.max.x && cz + r > bx.min.z && cz - r < bx.max.z) b = 1;

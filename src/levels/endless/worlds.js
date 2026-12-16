@@ -17,7 +17,7 @@ const paint = (i) => cached('paint:' + i, () => new THREE.MeshPhysicalMaterial({
 
 export function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
   const v = buildCivilian(paint(Math.floor(k.r() * PAINTS.length)), style);
-  v.root.position.set(x, 0, z); v.root.rotation.y = yaw;
+  v.root.position.set(x, k.hAt(x, z), z); v.root.rotation.y = yaw;
   v.root.traverse(o => { if (o.isMesh) o.castShadow = o !== v.blob; });
   k.root.add(v.root);
   const side = Math.abs(Math.sin(yaw)) > 0.7, hx = side ? v.half.z : v.half.x, hz = side ? v.half.x : v.half.z;
@@ -244,7 +244,9 @@ function norilsk(scene, seed, depth) {
     x.strokeStyle = 'rgba(90,100,115,0.35)'; x.lineWidth = 9; for (const u of [0.38, 0.62]) { x.beginPath(); x.moveTo(S * u, 0); x.lineTo(S * u + 14, S); x.stroke(); }
     for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(60,58,56,${0.1 + r() * 0.2})`; x.beginPath(); x.ellipse(r() * S, r() * S, 4 + r() * 16, 3 + r() * 8, r() * 3, 0, 6.3); x.fill(); } // soot from the smelter
   }), roughness: 0.95 });
-  k.block(snow, 0, -0.1, -k.L / 2, k.W + 60, 0.2, k.L + 60, { col: false, uv: 9 });
+  // a raised loading dock under the gantry: packed-snow ramps up and back down
+  k.setProfile([[0, 0], [-7, 0], [-12, 1.4], [-k.L * 0.56 - 6, 1.4], [-k.L * 0.56 - 11, 0], [-k.L, 0]]);
+  k.ground(snow, { x0: -k.W / 2 - 30, x1: k.W / 2 + 30, z0: -k.L - 30, z1: 30, uvW: 9, uvL: 9, cell: 1 });
   const CONT = ['#8f3626', '#24507a', '#2f654a', '#b07a2c', '#7a7e82', '#5a2f2a'].map((c, i) => stdMat('nk2:cont' + i, { map: cached('nk2:contT' + i, () => {
     const S = 256, cv = makeCanvas(S, S), x = cv.getContext('2d'); let q = 77 + i * 13; const r = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);
     x.fillStyle = c; x.fillRect(0, 0, S, S);
@@ -311,7 +313,7 @@ function norilsk(scene, seed, depth) {
   signBoard(k, 'НЕ СТОЙ ПОД ГРУЗОМ', k.W / 2 - 0.06, 2.2, gz + 8, 3.4, 0.8, -Math.PI / 2, { fg: '#f2f2ee', bg: '#b8281c', font: CY, border: '#f2f2ee' });
   signBoard(k, 'КУРИТЬ ЗАПРЕЩЕНО', k.W / 2 - 0.06, 2.0, -k.L + 6, 2.8, 0.7, -Math.PI / 2, { fg: '#b8281c', bg: '#f2f2ee', font: CY, border: '#b8281c' });
   finishAlcoves(k);
-  k.meta = { id: 'norilsk', title: 'NORILSK', sub: '09:30  ·  FREIGHT YARD  ·  −31°C', look: 'steel', dusk: 0.3, sunElev: 14, light: { sun: 0.7, hemi: 1.15, fog: FOG, fogNear: 10, fogFar: 135 }, setpiece: { kind: 'drop', x: gx, z: gz, mats: CONT, steel }, music: 0.9, snow: true };
+  k.meta = { id: 'norilsk', title: 'NORILSK', sub: '09:30  ·  FREIGHT YARD  ·  −31°C', look: 'steel', dusk: 0.3, sunElev: 14, light: { sun: 0.7, hemi: 1.15, fog: FOG, fogNear: 10, fogFar: 135 }, setpiece: { kind: 'drop', x: gx, z: gz, y: 6.6 + k.hAt(gx, gz), rest: 1.3 + k.hAt(gx, gz), mats: CONT, steel }, music: 0.9, snow: true };
   return k.finish();
 }
 

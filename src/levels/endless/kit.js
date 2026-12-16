@@ -40,7 +40,37 @@ export class Kit {
     this.alcoves = []; this.drums = []; this.cars = []; this.panes = []; this.spots = []; this.extraWalk = [];
     this.gaps = []; // chasms across the room you have to leap: { z0, z1 } (z0 < z1), optional window = true
     this.anim = []; // per-frame callbacks (dt, t)
-    this.col.floorFn = (x, z) => this.walkable(x, z) ? 0 : this.outsideY;
+    this.col.floorFn = (x, z) => this.walkable(x, z) ? this.hAt(x, z) : this.outsideY;
+    // height: a profile along z (piecewise linear [z, h] from the entry down to -L) plus rectangular pits / plinths.
+    // While `lift` is on, everything placed through the kit (blocks, props, colliders, drums, panes) stands on that ground.
+    this.prof = null; this.pits = []; this.lift = true; this.hEnd = 0;
+    const raw = this.col.add.bind(this.col); this._add = raw;
+    this.col.add = (mn, mx, data) => {
+      if (!Array.isArray(mn)) { mn = [mn.x, mn.y, mn.z]; mx = [mx.x, mx.y, mx.z]; }
+      if (this.lift && this.prof) { const dy = this.hAt((mn[0] + mx[0]) / 2, (mn[2] + mx[2]) / 2), low = mn[1] < 0.5; mn = [mn[0], mn[1] + dy - (low ? 1.5 : 0), mn[2]]; mx = [mx[0], mx[1] + dy, mx[2]]; }
+      return raw(mn, mx, data);
+    };
+  }
+  setProfile(pts, pits = []) { this.prof = pts; this.pits = pits; this.hEnd = pts[pts.length - 1][1]; }
+  hAt(x, z) {
+    const p = this.prof; if (!p) return 0;
+    let h = 0;
+    if (z >= p[0][0]) h = p[0][1]; else if (z <= p[p.length - 1][0]) h = p[p.length - 1][1];
+    else for (let i = 0; i < p.length - 1; i++) if (z <= p[i][0] && z >= p[i + 1][0]) { const t = (p[i][0] - z) / (p[i][0] - p[i + 1][0]); h = p[i][1] + (p[i + 1][1] - p[i][1]) * t; break; }
+    for (const q of this.pits) { const d = Math.min(x - q.x0, q.x1 - x, z - q.z0, q.z1 - z); if (d > 0) h += q.h * Math.min(1, d / q.r); }
+    return h;
+  }
+  // the floor as a grid that follows the height field. u runs across x (uvW metres per repeat), v along z (uvL).
+  ground(mat, { x0 = -this.W / 2 - 2.5, x1 = this.W / 2 + 2.5, z0 = -this.L - 0.2, z1 = 0.2, uvW = x1 - x0, uvL = 12, cell = 0.5, y = 0, u0 = 0 } = {}) {
+    const nx = Math.ceil((x1 - x0) / cell), nz = Math.ceil((z1 - z0) / cell), g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz); g.rotateX(-Math.PI / 2); g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    const P = g.attributes.position, uv = g.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, this.hAt(x, z) + y); uv.setXY(i, (x - x0) / uvW + u0, -z / uvL); }
+    g.computeVertexNormals(); this.add(mat, g); return g;
+  }
+  // a flight of steps drawn over a sloped stretch of the profile (the collision stays a ramp, which is kinder in VR)
+  steps(mat, z0, z1, x0 = -this.W / 2, x1 = this.W / 2, uv = 1.5) {
+    const h0 = this.hAt(0, z0), h1 = this.hAt(0, z1), n = Math.max(2, Math.round(Math.abs(h1 - h0) / 0.18)), dz = (z0 - z1) / n;
+    for (let i = 0; i < n; i++) { const top = h0 + (h1 - h0) * (i + 0.5) / n + 0.02, g = box(x1 - x0, 0.7, dz, uv); g.translate((x0 + x1) / 2, top - 0.35, z0 - (i + 0.5) * dz); this.add(mat, g); }
   }
   range(a, b) { return a + (b - a) * this.r(); }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
@@ -51,16 +81,21 @@ export class Kit {
     for (const a of this.extraWalk) if (x >= a.x0 && x <= a.x1 && z >= a.z0 && z <= a.z1) return true;
     return false;
   }
-  fastGround = (x, z) => (this.walkable(x, z) ? 0 : this.outsideY);
+  fastGround = (x, z) => (this.walkable(x, z) ? this.hAt(x, z) : this.outsideY);
   add(mat, g) { let l = this.bins.get(mat); if (!l) this.bins.set(mat, l = []); l.push(g); return g; }
   // an axis-aligned block: geometry + (optionally) a collider. uv = metres per texture repeat.
   block(mat, cx, cy, cz, w, h, d, { col = true, kind = 'wall', cmat = 'concrete', uv = 3, data = null } = {}) {
+    if (this.lift && this.prof) {
+      const dy = this.hAt(cx, cz);
+      if (cy - h / 2 < 0.5) { const lo = Math.min(dy, this.hAt(cx, cz - d / 2), this.hAt(cx, cz + d / 2), this.hAt(cx - w / 2, cz), this.hAt(cx + w / 2, cz)), e = dy - lo + 0.3; cy += dy - e / 2; h += e; } // foundations reach down the slope
+      else cy += dy;
+    }
     const g = box(w, h, d, uv); g.translate(cx, cy, cz); this.add(mat, g);
-    if (col) return this.col.add([cx - w / 2, cy - h / 2, cz - d / 2], [cx + w / 2, cy + h / 2, cz + d / 2], { kind, mat: cmat, ...(data || {}) });
+    if (col) return this._add([cx - w / 2, cy - h / 2, cz - d / 2], [cx + w / 2, cy + h / 2, cz + d / 2], { kind, mat: cmat, ...(data || {}) });
     return null;
   }
   // geometry only, with a rotation about Y
-  prop(mat, g, x, y, z, ry = 0) { if (ry) g.rotateY(ry); g.translate(x, y, z); this.add(mat, g); return g; }
+  prop(mat, g, x, y, z, ry = 0) { if (ry) g.rotateY(ry); if (this.lift && this.prof) y += this.hAt(x, z); g.translate(x, y, z); this.add(mat, g); return g; }
   // keep clear: the doors, and a spawn pad in front of every alcove
   clearOf(x, z, r = 1.2) {
     if (Math.abs(x) < 1.6 + r && (z > -4.5 - r || z < -this.L + 4.5 + r)) return false;
@@ -105,7 +140,8 @@ export class Kit {
     if (lintelFn) lintelFn(z);
   }
   // the stair vestibule on either end. kind 'in' sits at z in [0, len], 'out' at z in [-L-len, -L].
-  vestibule(kind, label = '') {
+  vestibule(kind, label = '') { const was = this.lift; this.lift = true; const d = this._vestibule(kind); this.lift = was; return d; }
+  _vestibule(kind) {
     const zr = kind === 'in' ? 0 : -this.L, dir = kind === 'in' ? 1 : -1; // dir: away from the room
     const zc = zr + dir * VEST.len / 2, zEnd = zr + dir * VEST.len;
     const wall = stdMat('vestWall', { map: cached('vestConc', () => concreteTexture(31, [0.52, 0.53, 0.54], 256, true)), roughness: 0.92 });
@@ -127,7 +163,7 @@ export class Kit {
     this.block(haz, 0, 0.004, zr + dir * 0.45, hw * 2, 0.008, 0.16, { col: false });
     // the door itself: steel, hinged on the left, swings into the vestibule
     const doorMat = stdMat('vestDoor', { color: 0x7a1d16, metalness: 0.5, roughness: 0.5 });
-    const hinge = new THREE.Group(); hinge.position.set(-VEST.door / 2, 0, zr + dir * 0.02);
+    const hinge = new THREE.Group(); hinge.position.set(-VEST.door / 2, this.hAt(0, zr), zr + dir * 0.02);
     const leaf = new THREE.Mesh(box(VEST.door, VEST.doorH, 0.07), doorMat); leaf.position.set(VEST.door / 2, VEST.doorH / 2, 0); leaf.castShadow = true;
     const bar = new THREE.Mesh(box(VEST.door * 0.7, 0.06, 0.12), stdMat('vestBar', { color: 0xb8bcc0, metalness: 0.9, roughness: 0.3 })); bar.position.set(VEST.door / 2, 1.05, 0);
     hinge.add(leaf, bar); this.root.add(hinge);
@@ -142,13 +178,14 @@ export class Kit {
   setDoor(d, open) { d.target = open ? 1 : 0; }
   // glass that breaks: shot, punched, or run through
   pane(mat, cx, cy, cz, w, h, d) {
+    if (this.lift && this.prof) cy += this.hAt(cx, cz);
     const m = new THREE.Mesh(box(w, h, d), mat); m.position.set(cx, cy, cz); m.renderOrder = 2; this.root.add(m);
-    const b = this.col.add([cx - w / 2, cy - h / 2, cz - d / 2], [cx + w / 2, cy + h / 2, cz + d / 2], { kind: 'glass', mat: 'glass', thin: true });
+    const b = this._add([cx - w / 2, cy - h / 2, cz - d / 2], [cx + w / 2, cy + h / 2, cz + d / 2], { kind: 'glass', mat: 'glass', thin: true });
     const p = { mesh: m, box: b, c: new THREE.Vector3(cx, cy, cz), w, h, d, broken: false };
     b.data.pane = p; this.panes.push(p);
     return p;
   }
-  drum(x, z) { this.drums.push({ pos: new THREE.Vector3(x, 0, z), yaw: this.r() * 6.3, tilt: 0, hp: 2, state: 'ok', fuse: 0 }); }
+  drum(x, z) { this.drums.push({ pos: new THREE.Vector3(x, this.lift ? this.hAt(x, z) : 0, z), yaw: this.r() * 6.3, tilt: 0, hp: 2, state: 'ok', fuse: 0 }); }
   drumCluster(x, z, n) { for (let i = 0; i < n; i++) this.drum(x + (i % 3 - 1) * 0.64 + (this.r() - 0.5) * 0.08, z + Math.floor(i / 3) * 0.64); this.claim(x, z, 1.4); }
   // merge every bin into one mesh per material, build the nav grid, attach to the scene (hidden until entered)
   finish({ shadows = true } = {}) {
@@ -159,7 +196,7 @@ export class Kit {
     this.bins.clear();
     // doors are passable for path-finding (they open when you get there)
     this.doorIn.box.data.noBlock = true; this.doorOut.box.data.noBlock = true;
-    this.nav = new NavGrid(this.col, { x0: -this.W / 2 - 3, z0: -this.L - VEST.len, x1: this.W / 2 + 3, z1: VEST.len, y: 0, cell: 0.7, clearance: 0.4, walkable: (x, z) => this.walkable(x, z) });
+    this.nav = new NavGrid(this.col, { x0: -this.W / 2 - 3, z0: -this.L - VEST.len, x1: this.W / 2 + 3, z1: VEST.len, y: 0, cell: 0.7, clearance: 0.4, walkable: (x, z) => this.walkable(x, z), heightFn: this.prof ? (x, z) => this.hAt(x, z) : null });
     this.doorIn.box.data.noBlock = false; this.doorOut.box.data.noBlock = false;
     return this;
   }
