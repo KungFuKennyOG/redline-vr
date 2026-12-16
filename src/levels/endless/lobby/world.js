@@ -23,6 +23,8 @@ export function chicago(scene, seed, depth) {
   for (const c of B.colliders) {
     const min = [c.min[0] + OX, Math.max(0, c.min[1] + OY), c.min[2] + OZ], max = [c.max[0] + OX, c.max[1] + OY, c.max[2] + OZ];
     if (max[1] < 0.2) continue; // the floor slab
+    if (min[2] >= -0.05 || max[2] <= -k.L + 0.05) continue; // beyond the partitions
+    if (min[0] < VEST.hw + 0.3 && max[0] > -VEST.hw - 0.3 && (max[2] > 0 || min[2] < -k.L)) continue; // would wall up a stair door
     k.col.add(min, max, { kind: c.data?.kind || 'cover', mat: c.data?.mat || 'concrete' });
   }
   k.anim.push((dt, t) => B.update(dt, t, 0.1));

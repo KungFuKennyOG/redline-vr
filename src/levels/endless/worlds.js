@@ -28,7 +28,7 @@ export function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
   return c;
 }
 // a ring of city blocks around the room, standing on baseY
-export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true, mats = null, rep = [22, 21], key = '' } = {}) {
+export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true, mats = null, rep = [22, 21], key = '', skip = null } = {}) {
   let s = seed * 7919 + 1; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const sets = [0, 1, 2].map(i => ({ mat: cached('ring:' + key + i + ':' + emissive, () => {
     const m = (mats ? mats[i % mats.length] : facadeMat(220 + i * 37, emissive)).clone();
@@ -52,6 +52,7 @@ export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissiv
     const x = Math.cos(a) * d * 1.1, z = cz + Math.sin(a) * d * 1.2;
     const w = 14 + r() * 24, dd = 14 + r() * 24;
     if (Math.abs(x) < k.W / 2 + w / 2 + 6 && z < dd / 2 + 10 && z > -k.L - dd / 2 - 10) continue;
+    if (skip && skip(x, z)) continue;
     const h = (r() < tallP ? hMax + r() * hMax * 1.6 : hMin + r() * (hMax - hMin)) * (d > 160 ? 1.3 : 1);
     sets[i % 3].list.push([x, z, w, dd, h, r() * 0.3]);
   }
@@ -201,6 +202,25 @@ function tijuana(scene, seed, depth) {
   k.drumCluster(fx, fz, 6); k.drumCluster(-fx, -k.L * 0.3, 2);
   { const g = box(3.4, 0.05, 2.6); k.prop(AWN[0], g, fx, 2.5, fz + 0.3); const m = signMat('cohetes', 'COHETES', '#ffe14a', '#b01818', { glow: 0.5 }); k.prop(m, box(2.6, 0.7, 0.06), fx, 2.95, fz + 1.5);
     for (const [dx, dz] of [[-1.5, -0.9], [1.5, -0.9], [-1.5, 1.5], [1.5, 1.5]]) k.block(wood, fx + dx, 1.25, fz + dz, 0.08, 2.5, 0.08, { col: false }); }
+  // ---- Tijuana: hand-painted Spanish shop signs, the steel arch over the avenue, the house-covered hills, the flag, palms
+  { const TF = '400 96px Anton, Impact, sans-serif', SG = [['TAQUERÍA EL PAISA', '#fff4d8', '#c8281c', 'TACOS · BIRRIA · ASADA'], ['FARMACIA', '#ffffff', '#1c7a3c', 'DESCUENTO 70%'], ['CERVEZA FRÍA', '#ffe14a', '#1c3f8a', null], ['CASA DE CAMBIO', '#16171a', '#f0c020', 'DÓLARES · PESOS'], ['DENTISTA', '#1c4f9c', '#f4f0e6', 'DR. SALAZAR · 2º PISO'], ['MARISCOS', '#f4f0e6', '#2f8fd0', 'COCTELES · CEVICHE'], ['ABARROTES LUPITA', '#c8281c', '#f6e7c0', null], ['CURIOS', '#f6e7c0', '#7a2f8a', 'ARTESANÍAS'], ['LICORES', '#ffe14a', '#16171a', 'TEQUILA · MEZCAL']];
+    for (let i = 0; i < SG.length; i++) { const side = i % 2 ? 1 : -1, z = -3.5 - (i / SG.length) * (k.L - 7), [t, fg, bg, sub] = SG[(i + seed) % SG.length]; signBoard(k, t, side * (k.W / 2 - 0.04), 3.3 + (i % 3) * 0.5, z, 4.2, 1.1, side > 0 ? -Math.PI / 2 : Math.PI / 2, { fg, bg, font: TF, sub, glow: 0.15 }); }
+    const arch = cached('tj:arch', () => new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.85, roughness: 0.3 })), az = -k.L - 46, pts = [];
+    for (let i = 0; i <= 24; i++) { const t = i / 24 * 2 - 1; pts.push(new THREE.Vector3(t * 30, 58 * (1 - t * t), 0)); }
+    k.prop(arch, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 1.1, 8), 0, 0, az);
+    for (let i = 3; i < 22; i += 2) { const p = pts[i]; if (p.y < 20) continue; k.prop(arch, new THREE.CylinderGeometry(0.07, 0.07, p.y - 20, 4), p.x * 0.5, 20 + (p.y - 20) / 2, az); }
+    signBoard(k, 'TIJUANA', 0, 17, az, 16, 4.4, 0, { fg: '#ffffff', bg: '#101216', font: TF, sub: 'BIENVENIDOS', glow: 0.6 });
+    hills(k, 'tj', { cz: -k.L / 2, y0: -4, r: 520, h: 120, seed: 3, a0: 0, a1: Math.PI * 2, paint: (g, W, H, R) => {
+      const f = ridge(R), f2 = ridge(R);
+      for (const [fn, col, off] of [[f, 'rgba(190,150,110,0.95)', 0.05], [f2, 'rgba(168,128,92,1)', 0.3]]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.2 + off + fn(x / W) * 0.45)); g.lineTo(W, H); g.fill(); }
+      const PAL = ['#e8dcc8', '#d98a6a', '#7fb0c8', '#e8c060', '#c8d8a0', '#f0f0e8', '#d86a7a', '#9a8ad0'];
+      for (let i = 0; i < 2600; i++) { const x = R() * W, y = H * (0.5 + R() * 0.5); if (y < H * (0.5 + f2(x / W) * 0.45)) continue; g.fillStyle = PAL[R() * PAL.length | 0]; const w = 3 + R() * 5, h = 2.5 + R() * 3.5; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(40,30,24,0.6)'; g.fillRect(x + 1, y + 1, 1.5, 1.5); }
+    } });
+    const fx = 46, fz = -k.L - 20; k.prop(arch, new THREE.CylinderGeometry(0.4, 0.7, 62, 8), fx, 31, fz);
+    [0x0f6a3c, 0xf4f4f0, 0xc8281c].forEach((c, i) => k.prop(stdMat('tjflag' + c, { color: c, roughness: 0.8, side: THREE.DoubleSide }), new THREE.PlaneGeometry(7, 12), fx + 3.9 + i * 7, 54, fz));
+    k.prop(stdMat('tjflagE', { color: 0x7a5a2a, roughness: 0.8, side: THREE.DoubleSide }), new THREE.CircleGeometry(2.1, 12), fx + 10.9, 54, fz + 0.05);
+    for (const [x, z] of [[-k.W / 2 - 7, -6], [k.W / 2 + 7.5, -15], [-k.W / 2 - 8, -27], [k.W / 2 + 7, -38], [-k.W / 2 - 7.5, -44], [5, -k.L - 9]]) palm(k, x, 0, z, k.range(12, 15), (x * 31 + z) | 0);
+  }
   finishAlcoves(k);
   k.meta = { id: 'tijuana', title: 'TIJUANA', sub: '18:20  ·  MERCADO', look: 'gold', dusk: 0.08, sunElev: 16, flare: true, light: { fogNear: 30, fogFar: 320, exposure: 0.9 }, setpiece: { kind: 'fireworks', x: fx, z: fz }, music: 0.95 };
   return k.finish();
@@ -241,7 +261,41 @@ function hongkong(scene, seed, depth) {
     for (const [cx, cz, w, d] of [[mx, mz + 2.2, 4.4, 0.05], [mx, mz - 2.2, 4.4, 0.05], [mx - 2.2, mz, 0.05, 4.4]]) k.pane(glass, cx, 1.25, cz, w, 2.5, d);
     k.block(wood, mx + 0.4, 0.74, mz, 1.3, 0.06, 3.2, { col: false }); k.block(dark, mx + 0.4, 0.36, mz, 0.5, 0.72, 2.6, { kind: 'cover', cmat: 'wood' }); }
   k.scatter(3, 0.7, (x, z) => { k.block(stdMat('hk:copier', { color: 0x8b9096, roughness: 0.5 }), x, 0.5, z, 0.8, 1.0, 0.7, { kind: 'cover' }); k.block(dark, x, 1.04, z, 0.84, 0.08, 0.74, { col: false }); k.block(glowMat('hk:led', 0x6fe0a0, 1.6), x + 0.25, 1.085, z + 0.28, 0.16, 0.01, 0.06, { col: false }); });
-  cityRing(k, -150, seed, { n: 120, near: 40, far: 320, emissive: 0.85, hMin: 90, hMax: 170, tallP: 0.3 });
+  // ---- Hong Kong: the harbour below, Kowloon's lights and the hills across it, the two famous silhouettes,
+  //      rooftop neon in traditional characters, bamboo scaffolding and green netting outside the glass
+  const HFOG = [0.12, 0.13, 0.24], TC = '900 96px "Noto Sans CJK TC", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", "WenQuanYi Zen Hei", sans-serif';
+  k.prop(cached('hk:water', () => new THREE.MeshStandardMaterial({ color: 0x0a1626, roughness: 0.12, metalness: 0.85 })), box(900, 0.2, 1400), -620, -150, -k.L / 2);
+  hills(k, 'hk', { cz: -k.L / 2, y0: -160, r: 1000, h: 300, seed: 8, a0: 0, a1: Math.PI * 2, paint: (g, W, H, R) => {
+    const f = ridge(R); g.fillStyle = 'rgba(22,26,46,0.97)'; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.2 + f(x / W) * 0.5)); g.lineTo(W, H); g.fill();
+    for (let x = 0; x < W; x += 5 + R() * 9) { const h = H * (0.08 + R() * R() * 0.34), w = 4 + R() * 9, y = H * 0.93 - h; g.fillStyle = `rgba(${30 + R() * 20 | 0},${36 + R() * 20 | 0},${62 + R() * 30 | 0},1)`; g.fillRect(x, y, w, h);
+      for (let j = 0; j < h / 3; j++) for (let i = 0; i < w / 3; i++) if (R() < 0.42) { g.fillStyle = R() < 0.8 ? `rgba(255,${200 + R() * 40 | 0},${130 + R() * 60 | 0},${0.5 + R() * 0.5})` : 'rgba(150,200,255,0.9)'; g.fillRect(x + i * 3, y + j * 3, 1.6, 1.6); }
+      if (R() < 0.12) { g.fillStyle = ['#ff3a4a', '#3ae0ff', '#ffd23a', '#5dff8a'][R() * 4 | 0]; g.fillRect(x, y - 3, w, 3); } }
+    const wg = g.createLinearGradient(0, H * 0.93, 0, H); wg.addColorStop(0, 'rgba(90,110,170,0.7)'); wg.addColorStop(1, 'rgba(10,22,38,1)'); g.fillStyle = wg; g.fillRect(0, H * 0.93, W, H * 0.07);
+  } });
+  { const body = facadeMat(613, 0.9), edge = glowMat('hk:edge', 0xeaf4ff, 2.2), crown = glowMat('hk:crown', 0xffe0a0, 1.6);
+    // the bank tower: a square shaft whose corners fall away in four steps, white lines up every edge, twin masts
+    const bx = -150, bz = -k.L - 30, by = -150;
+    for (let i = 0; i < 4; i++) { const w = 46 - i * 8, h = 90, g = box(w, h, w, 22); g.rotateY(Math.PI / 4); k.prop(body, g, bx + i * 5, by + 45 + i * 90, bz); for (const a of [0, 1, 2, 3]) { const e = new THREE.CylinderGeometry(0.5, 0.5, h, 4); k.prop(edge, e, bx + i * 5 + Math.cos(a * Math.PI / 2) * w * 0.707, by + 45 + i * 90, bz + Math.sin(a * Math.PI / 2) * w * 0.707); }
+      const d = new THREE.CylinderGeometry(0.45, 0.45, Math.hypot(w * 1.0, h), 4); d.rotateX(Math.atan2(w * 1.0, h) * (i % 2 ? 1 : -1)); k.prop(edge, d, bx + i * 5 + w * 0.5, by + 45 + i * 90, bz); }
+    for (const dx of [-3, 3]) k.prop(edge, new THREE.CylinderGeometry(0.4, 0.6, 60, 5), bx + 15 + dx, by + 390, bz);
+    // the finance tower: a tall tapering shaft with a clawed crown
+    const fx = -230, fz = -k.L / 2 + 70; for (let i = 0; i < 5; i++) { const r = 26 - i * 2.2; k.prop(body, box(r * 2, 84, r * 2, 22), fx, by + 42 + i * 84, fz); }
+    for (let a = 0; a < 8; a++) k.prop(crown, new THREE.CylinderGeometry(0.6, 1.6, 22, 4), fx + Math.cos(a * 0.785) * 15, by + 430, fz + Math.sin(a * 0.785) * 15);
+    for (const [t, fg, x, y, z, w] of [['香港大酒店', '#ff3040', -46, -8, -10, 16], ['珠寶金行', '#ffd23a', -62, 14, -30, 14], ['銀行', '#3ae0ff', -52, -26, -40, 8], ['茶餐廳', '#5dff8a', -40, -20, 4, 10], ['麻雀館', '#ff5df0', -70, 2, -52, 10]]) {
+      signBoard(k, t, x, y, z, w, w * 0.3, Math.PI / 2, { fg, bg: '#0a0a10', font: TC, glow: 2.2 }); k.block(stdMat('hk:roof', { color: 0x1a1d24, roughness: 0.9 }), x - 7, (y - w * 0.15 - 150) / 2 - 0.1, z, 13, y - w * 0.15 + 150, w + 4, { col: false }); }
+    // bamboo scaffold with green netting over the last bays of the glass
+    const bam = stdMat('hk:bamboo', { color: 0xb89a5a, roughness: 0.8 }), net = cached('hk:net', () => new THREE.MeshStandardMaterial({ color: 0x1f7a4a, transparent: true, opacity: 0.5, roughness: 1, side: THREE.DoubleSide, depthWrite: false }));
+    const sx = -k.W / 2 - 0.9, z0 = -k.L + 1, z1 = -k.L + 13;
+    for (let z = z0; z <= z1; z += 1.5) for (const dx of [0, -0.8]) k.prop(bam, new THREE.CylinderGeometry(0.045, 0.045, 9, 5), sx + dx, 0.5, z);
+    for (let y = -3; y <= 4.6; y += 1.5) for (const dx of [0, -0.8]) { const g = new THREE.CylinderGeometry(0.04, 0.04, z1 - z0 + 0.6, 5); g.rotateX(Math.PI / 2); k.prop(bam, g, sx + dx, y, (z0 + z1) / 2); }
+    for (let z = z0; z < z1; z += 3) { const g = new THREE.CylinderGeometry(0.035, 0.035, 3.4, 5); g.rotateX(0.5); k.prop(bam, g, sx, 1.4, z + 0.8); }
+    { const g = new THREE.PlaneGeometry(z1 - z0, 9); g.rotateY(Math.PI / 2); const m = new THREE.Mesh(g, net); m.position.set(sx - 0.86, 0.5, (z0 + z1) / 2); m.renderOrder = 1; k.root.add(m); }
+    // inside: bilingual exit signs, the firm's name, a red couplet by the door
+    signBoard(k, '出口 EXIT', 2.1, 2.45, -k.L + 0.31, 1.1, 0.34, 0, { fg: '#f4fff4', bg: '#0f8a3a', font: TC, glow: 1.4 });
+    signBoard(k, '恒信金融', k.W / 2 - 0.01, 1.9, -5.5, 3.2, 0.9, -Math.PI / 2, { fg: '#d8b25a', bg: '#1a1c22', font: TC, sub: 'HANG SHUN FINANCE  ·  44/F' });
+    signBoard(k, '恭喜發財', k.W / 2 - 0.01, 1.6, -k.L + 4, 0.36, 1.5, -Math.PI / 2, { fg: '#f8d25a', bg: '#b8141a', font: TC, vertical: true });
+  }
+  cityRing(k, -150, seed, { n: 150, near: 40, far: 320, emissive: 0.85, hMin: 90, hMax: 170, tallP: 0.3, skyline: false, skip: (x, z) => x < -34 && !(x > -80 && (z > 30 || z < -k.L - 40)) });
   finishAlcoves(k);
   k.meta = { id: 'hongkong', title: 'HONG KONG', sub: '19:05  ·  44TH FLOOR', look: 'gold', dusk: 0.92, sunElev: 6, sunAz: [-1, 0.2], light: { sun: 1.4, hemi: 1.05, fog: [0.12, 0.13, 0.24], fogNear: 30, fogFar: 380, exposure: 1.0 }, setpiece: { kind: 'breach', z: -k.L * 0.52 }, music: 0.95, interior: true };
   return k.finish();
@@ -343,6 +397,28 @@ function losangeles(scene, seed, depth) {
   for (let z = -9; z > -k.L + 8; z -= 5.4) if (k.r() < 0.8) { const c = car(k, k.range(-0.8, 0.8) + (k.r() < 0.5 ? -2.6 : 2.6), z, k.r() < 0.5 ? 0 : Math.PI); k.chain.push(c); }
   k.scatter(4, 1.0, (x, z) => k.block(conc, x, 0.41, z, 2.6, 0.82, 0.5, { kind: 'cover' }));
   k.drumCluster(k.range(-3, 3), -k.L * 0.45, 3);
+  // ---- Los Angeles: fan palms down the boulevard, downtown in the haze, the hills, freeway green, garage signage
+  const LFOG = [0.86, 0.66, 0.46];
+  for (let z = 8; z > -k.L - 14; z -= 7.5) { palm(k, -k.W / 2 - 9 + k.range(-0.6, 0.6), -9, z, k.range(11.6, 13.6), (z * 13 + seed) | 0); if (k.r() < 0.6) palm(k, -k.W / 2 - 26 + k.range(-1, 1), -9, z + 3, k.range(12, 15), (z * 7 + seed) | 0); }
+  k.block(stdMat('la:blvd', { color: 0x3a3b3e, roughness: 0.9 }), -k.W / 2 - 17, -9.05, -k.L / 2, 14, 0.1, k.L + 160, { col: false });
+  { const tw = hazeMat('la:dt', 0x6a7684, LFOG, 0.55), tw2 = hazeMat('la:dt2', 0x8a8478, LFOG, 0.6), cx = -300, cz = -k.L - 60;
+    for (const [dx, dz, w, h, m] of [[0, 0, 34, 310, tw], [44, 20, 30, 220, tw2], [-40, -16, 36, 250, tw], [80, -30, 28, 170, tw2], [-84, 30, 30, 190, tw2], [24, -60, 26, 150, tw], [-20, 60, 30, 140, tw2], [120, 30, 26, 120, tw], [-130, -20, 28, 130, tw]]) k.prop(m, box(w, h, w), cx + dx, -9 + h / 2, cz + dz);
+    const g = new THREE.CylinderGeometry(19, 19, 330, 16); k.prop(tw, g, cx - 6, -9 + 165, cz + 34); const cr = new THREE.CylinderGeometry(13, 19, 16, 16); k.prop(tw2, cr, cx - 6, -9 + 338, cz + 34); }
+  hills(k, 'la', { cz: -k.L / 2, y0: -9, r: 760, h: 170, seed: 5, a0: 0, a1: Math.PI * 2, paint: (g, W, H, R) => {
+    const f = ridge(R), f2 = ridge(R);
+    for (const [fn, col, off] of [[f, 'rgba(176,138,104,0.9)', 0.0], [f2, 'rgba(146,112,84,0.96)', 0.22]]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, H * (0.18 + off + fn(x / W) * 0.5)); g.lineTo(W, H); g.fill(); }
+    for (let i = 0; i < 900; i++) { const x = R() * W, y = H * (0.55 + R() * 0.45); g.fillStyle = `rgba(${R() < 0.5 ? '70,84,60' : '230,220,200'},${0.25 + R() * 0.4})`; g.fillRect(x, y, 2 + R() * 5, 2 + R() * 3); }
+    g.fillStyle = 'rgba(250,248,240,0.95)'; for (let i = 0; i < 9; i++) g.fillRect(W * 0.62 + i * 9 + (i > 4 ? 4 : 0), H * 0.47 + Math.sin(i) * 2, 6, 9); // the white letters on the hill
+  } });
+  { const G = '700 96px Oswald, sans-serif';
+    signBoard(k, '110 NORTH', -k.W / 2 - 17, 0.2, -k.L + 4, 9, 2.6, 0, { fg: '#f4f4f0', bg: '#0f6a3c', font: G, sub: 'Pasadena   ·   EXIT ONLY ↓', border: '#f4f4f0' });
+    for (const dx of [-4, 4]) k.block(steel, -k.W / 2 - 17 + dx, -4.4, -k.L + 3.9, 0.25, 9.2, 0.25, { col: false });
+    signBoard(k, 'P2', k.W / 2 - 0.02, 1.7, -4, 2.2, 1.6, -Math.PI / 2, { fg: '#f4f4f0', bg: '#1c4f9c', font: G, sub: 'LEVEL TWO' });
+    signBoard(k, 'EXIT →', 0, H - 0.42, -k.L * 0.5, 2.4, 0.5, 0, { fg: '#f4f4f0', bg: '#0f6a3c', font: G, glow: 0.8, both: true });
+    signBoard(k, "CLEARANCE 6'8\"", 0, H - 0.3, -3.2, 3.4, 0.36, 0, { fg: '#16171a', bg: '#e0b21a', font: G, both: true });
+    signBoard(k, 'COMPACT ONLY', k.W / 2 - 0.02, 1.9, -k.L * 0.6, 2.2, 0.5, -Math.PI / 2, { fg: '#16171a', bg: '#e8e4d8', font: G });
+    signBoard(k, 'VALET · PAY AT KIOSK', k.W / 2 - 0.02, 1.9, -k.L * 0.82, 3.0, 0.5, -Math.PI / 2, { fg: '#f4f4f0', bg: '#7a1c1c', font: G });
+    signBoard(k, 'SUNSET BLVD', -k.W / 2 - 9.6, -1.2, -k.L * 0.3, 3.2, 0.7, Math.PI / 2, { fg: '#f4f4f0', bg: '#1c3f8a', font: G, both: true }); k.block(steel, -k.W / 2 - 9.6, -5.4, -k.L * 0.3, 0.14, 7.6, 0.14, { col: false }); }
   cityRing(k, -9, seed, { n: 70, near: 40, far: 300, emissive: 0.08, hMin: 10, hMax: 40, tallP: 0.2 });
   finishAlcoves(k);
   k.meta = { id: 'losangeles', title: 'LOS ANGELES', sub: '17:45  ·  LEVEL P2', look: 'gold', dusk: 0.05, sunElev: 11, sunAz: [-1, 0.25], flare: true, light: { hemi: 0.75, fogNear: 30, fogFar: 400, exposure: 0.95 }, setpiece: { kind: 'chain' }, music: 0.95, interior: true };
