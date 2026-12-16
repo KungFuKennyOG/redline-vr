@@ -11,10 +11,10 @@ import { car, alcoveZs, finishAlcoves } from './worlds.js';
 //  hand-lettered fascias), half-built top floors in raw block, tarp stalls with real goods,
 //  timber power poles and a tangle of wires, papel picado, the arch at the end of the avenue.
 // =====================================================================================
-const lcg = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
-const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; };
+export const lcg = (seed) => { let s = (seed * 2654435761) >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
+export const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16); const c = (v) => Math.max(0, Math.min(255, Math.round(v * f))); return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`; };
 const _c = new THREE.Color();
-const vc = (g, hex) => { _c.set(hex); return tint(g, _c.r, _c.g, _c.b); };
+export const vc = (g, hex) => { _c.set(hex); return tint(g, _c.r, _c.g, _c.b); };
 
 // ---- facade sheet: 12 m wide (three 4 m bays), 10.4 m tall (ground 3.6, two floors of 3.2, parapet 0.4)
 const FW = 12, FH = 10.4, G0 = 3.6, FL = 3.2;
@@ -183,6 +183,16 @@ function papelMat(v) {
     g.globalCompositeOperation = 'source-over';
     const t = canvasTex(c, { repeat: false }), m = new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.85 }); m.userData.noShadow = true; return m;
   });
+}
+
+// shared dressing tools for a Kit: vertex-painted props, rods between two points, sagging lines
+export function tools(k) {
+  const paintM = cached('tj:paint', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+  const P = (geo, hex, x, y, z, ry = 0) => k.prop(paintM, vc(geo, hex), x, y, z, ry);
+  const rod = (mat, p0, p1, r = 0.02, seg = 4) => { a.set(...p0); b.set(...p1); d.subVectors(b, a); const len = d.length(), g = new THREE.CylinderGeometry(r, r, len, seg, 1, true); q.setFromUnitVectors(UP, d.normalize()); g.applyQuaternion(q); g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); k.add(mat, g); };
+  const sagLine = (mat, p0, p1, sag, r = 0.014, n = 7, each = null) => { let p = p0; for (let i = 1; i <= n; i++) { const t = i / n, nx = [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t - sag * 4 * t * (1 - t), p0[2] + (p1[2] - p0[2]) * t]; rod(mat, p, nx, r, 3); if (each && i < n) each(nx); p = nx; } };
+  return { P, rod, sagLine, paintM };
 }
 
 export function tijuana(scene, seed, depth) {

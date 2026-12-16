@@ -3,7 +3,7 @@ import { rand, range, pick, chance, clamp, damp } from '../../rng.js';
 import { CELL } from '../../particles.js';
 import { buildHeli } from '../../heli.js';
 import { buildSUV } from '../../vehicles.js';
-import { setLook, setSunElevation } from '../../atmosphere.js';
+import { setLook, setSunElevation, skyGainShared } from '../../atmosphere.js';
 import { box } from '../../geom.js';
 import { VEST } from './kit.js';
 import { buildWorld, WORLD_IDS } from './worlds.js';
@@ -67,7 +67,7 @@ export class Run {
   // ---------------------------------------------------------------- per-world light, sky, fog
   _applyWorld() {
     const m = this.kit.meta, E = this.E, g = this.game, l = m.light || {};
-    setLook(m.look);
+    setLook(m.look); skyGainShared.value = l.sky ?? 1;
     g.dusk = m.dusk;
     const az = m.sunAz || [-0.5, 0.8];
     setSunElevation(m.sunElev ?? 40, _v.set(az[0], 0, az[1]));
@@ -492,12 +492,14 @@ export class Run {
   _mkDrop(o) {
     const g = this.game, k = this.kit;
     const grp = new THREE.Group(); grp.position.set(o.x, 6.6, o.z); k.root.add(grp);
-    const body = new THREE.Mesh(box(6.06, 2.59, 2.44, 2.6), pick(o.mats)); body.castShadow = true; grp.add(body);
+    const REST = o.rest ?? 1.3;
+    if (o.y) grp.position.y = o.y;
+    const body = o.body || new THREE.Mesh(box(6.06, 2.59, 2.44, 2.6), pick(o.mats)); body.castShadow = !o.body; grp.add(body);
     const cables = [];
-    for (const sx of [-2.6, 2.6]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), o.steel); c.position.set(sx, 2.45, 0); grp.add(c); cables.push(c); }
-    const D = { y: 6.6, vy: 0 };
+    for (const sx of o.body ? [] : [-2.6, 2.6]) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.3, 5), o.steel); c.position.set(sx, 2.45, 0); grp.add(c); cables.push(c); }
+    const D = { y: o.y ?? 6.6, vy: 0 };
     for (const dx of [-1.4, 1.3]) this._spawn({ x: o.x + dx, z: o.z + range(-0.6, 0.6), delay: 0.5, noNade: true, state: 'cover' });
-    const hook = V(o.x, 6.6, o.z);
+    const hook = V(o.x, o.y ?? 6.6, o.z);
     const go = (s) => { if (s.phase !== 'wait') return; s.phase = 'fall'; s.t = 0; for (const c of cables) c.visible = false; g.audio.play('crane_release', { x: o.x, y: 9, z: o.z, volume: 1 }); g.audio.play('metal_crash', { x: o.x, y: 9, z: o.z, volume: 0.6, pitch: 1.6 }); };
     return {
       shootable: () => this.sp.phase === 'wait' && g.headPos.z < o.z + 26,
@@ -509,8 +511,8 @@ export class Run {
         if (s.phase === 'wait') { grp.rotation.z = Math.sin(this.time * 0.9) * 0.02; if (this._gate(s, hook, dt, head.z < o.z + 13 && head.z > o.z + 4.5, 6)) go(s); return; }
         if (s.phase === 'fall') {
           D.vy -= 22 * dt; D.y += D.vy * dt; grp.rotation.z = damp(grp.rotation.z, 0.06, 4, dt);
-          if (D.y <= 1.3) {
-            D.y = 1.3; s.phase = 'done'; grp.rotation.z = 0.02;
+          if (D.y <= REST) {
+            D.y = REST; s.phase = 'done'; grp.rotation.z = 0.02;
             const P = V(o.x, 0.3, o.z);
             g.audio.play('container_slam', { x: P.x, y: 1, z: P.z, volume: 1 });
             g.lastExplosionT = g.time; g.lastExplosionShake = 1.3; g.haptic(1, 200); g.slowmo(0.9, 0.35, true);
@@ -519,7 +521,7 @@ export class Run {
             for (const so of g.soldiers) if (so.alive && Math.abs(so.pos.x - o.x) < 3.4 && Math.abs(so.pos.z - o.z) < 1.9) { g.gore.gib(so.pos, 1.5); g.killSoldier(so, V(range(-1, 1), 0.3, range(-1, 1)).normalize(), 3, 'boom', n++ ? 'PANCAKE' : 'SPECIAL DELIVERY'); }
             if (Math.abs(head.x - o.x) < 3.2 && Math.abs(head.z - o.z) < 1.6) g.hurt(70, P);
             if (n) g.addScore(600 * n, n > 1 ? 'TWO FOR ONE' : null, P.clone().setY(4), 'big');
-            D.box = k.col.add([o.x - 3.03, 0, o.z - 1.22], [o.x + 3.03, 2.6, o.z + 1.22], { kind: 'cover', mat: 'metal' }); k.nav.blockBox(D.box.min, D.box.max);
+            D.box = k.col.add([o.x - 3.03, 0, o.z - 1.22], [o.x + 3.03, o.h ?? 2.6, o.z + 1.22], { kind: 'cover', mat: 'metal' }); k.nav.blockBox(D.box.min, D.box.max);
           }
           grp.position.y = D.y;
         }

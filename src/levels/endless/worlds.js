@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { box } from '../../geom.js';
 import { buildCivilian } from '../../vehicles.js';
-import { skylineTexture } from '../../textures.js';
-import { tokyo } from './tokyo/world.js';
+import { skylineTexture, makeCanvas, canvasTex } from '../../textures.js';
+import { tokyo } from './tokyo.js';
 import { tijuana } from './tijuana.js';
-import { buildContainerField } from './port/containers.js';
-import { buildRTG } from './port/cranes.js';
+import { berlin } from './berlin.js';
 import { hazeMat, panelMat, chimney, stalinTower, tvTower, onionChurch, signBoard, palm, hills, ridge } from './landmarks.js';
 import { Kit, VEST, cached, paintTex, stdMat, facadeMat, shopFacadeMat, metalMat, concMat, glowMat, signMat } from './kit.js';
 
@@ -246,9 +245,16 @@ function norilsk(scene, seed, depth) {
     for (let i = 0; i < 14; i++) { x.fillStyle = `rgba(60,58,56,${0.1 + r() * 0.2})`; x.beginPath(); x.ellipse(r() * S, r() * S, 4 + r() * 16, 3 + r() * 8, r() * 3, 0, 6.3); x.fill(); } // soot from the smelter
   }), roughness: 0.95 });
   k.block(snow, 0, -0.1, -k.L / 2, k.W + 60, 0.2, k.L + 60, { col: false, uv: 9 });
-  const CONT = [0x9a3324, 0x1f4f7a, 0x2f6b4a, 0xb8782a].map((c, i) => stdMat('nk:cont' + i, { color: c, map: paintTex('nkcont', 128, '#ffffff', (x, S) => { for (let i = 0; i < S; i += 8) { x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(i, 0, 3, S); } x.fillStyle = 'rgba(255,255,255,0.5)'; x.fillRect(0, 0, S, 5); }), roughness: 0.65, metalness: 0.35 }));
+  const CONT = ['#8f3626', '#24507a', '#2f654a', '#b07a2c', '#7a7e82', '#5a2f2a'].map((c, i) => stdMat('nk2:cont' + i, { map: cached('nk2:contT' + i, () => {
+    const S = 256, cv = makeCanvas(S, S), x = cv.getContext('2d'); let q = 77 + i * 13; const r = () => ((q = (q * 1664525 + 1013904223) >>> 0) / 4294967296);
+    x.fillStyle = c; x.fillRect(0, 0, S, S);
+    for (let u = 0; u < S; u += 16) { const g = x.createLinearGradient(u, 0, u + 16, 0); g.addColorStop(0, 'rgba(0,0,0,0.2)'); g.addColorStop(0.3, 'rgba(255,255,255,0.12)'); g.addColorStop(0.7, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(0,0,0,0.2)'); x.fillStyle = g; x.fillRect(u, 0, 16, S); }
+    x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 0, S, 12); x.fillRect(0, S - 14, S, 14);
+    for (let n = 0; n < 50; n++) { x.fillStyle = `rgba(96,48,22,${0.08 + r() * 0.16})`; x.beginPath(); x.ellipse(r() * S, r() * S, 2 + r() * 10, 4 + r() * 34, 0, 0, 6.3); x.fill(); }
+    for (let n = 0; n < 30; n++) { const g = x.createLinearGradient(0, 12, 0, 12 + 30 + r() * 90); g.addColorStop(0, 'rgba(236,242,248,0.75)'); g.addColorStop(1, 'rgba(236,242,248,0)'); x.fillStyle = g; x.fillRect(r() * S, 12, 4 + r() * 18, 120); } // frost creeping down from the roof rail
+    return canvasTex(cv); }), roughness: 0.7, metalness: 0.3 }));
   const steel = metalMat('nk', 0x6d747a, 0.55, 0.6), yellow = metalMat('nky', 0xd0a018, 0.55, 0.4), wood = stdMat('nk:wood', { color: 0x8a6e4a, roughness: 0.9 }), cap = stdMat('nk:cap', { color: 0xeef3f7, roughness: 1 });
-  // ---- BAYHEM's ISO containers (liveries, corrugation, rust): the yard walls and the stacks in it
+  // ---- ISO containers: the yard walls and the stacks in it
   const CL = 6.06, CW2 = 2.44, CH = 2.59, list = [];
   const stack = (x, z, rot, n, kind = 'cover') => { // rot: long axis along z
     for (let i = 0; i < n; i++) list.push({ x, z, tier: i, len: 20, rot, seed: (list.length * 7919 + seed * 131) >>> 0 });
@@ -264,18 +270,26 @@ function norilsk(scene, seed, depth) {
   k.scatter(5, 3.6, (x, z, i) => stack(x, z, i % 2 === 0, k.r() < 0.35 ? 2 : 1));
   // a second row of stacks behind the walls, so the yard goes on
   for (const side of [-1, 1]) for (let z = -k.L - 8; z < 10; z += CL + 0.3) if (k.r() < 0.8) { const n = 1 + Math.floor(k.r() * 4); for (let i = 0; i < n; i++) list.push({ x: side * (k.W / 2 + CW2 * 1.5 + 0.6 + (k.r() < 0.4 ? CW2 + 0.2 : 0)), z, tier: i, len: 20, rot: true }); }
-  const field = buildContainerField(list, {}); k.root.add(field.root);
+  { const doorM = stdMat('nk2:door', { map: cached('nk2:doorT', () => { const cv = makeCanvas(128, 128), x = cv.getContext('2d'); x.fillStyle = '#8a8e90'; x.fillRect(0, 0, 128, 128); x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(62, 0, 4, 128); x.fillStyle = '#c8ccd0'; for (const u of [16, 44, 82, 110]) x.fillRect(u, 6, 4, 116); x.fillStyle = '#2a2c2e'; for (const u of [10, 38, 76, 104]) x.fillRect(u, 70, 16, 6); x.fillStyle = '#e8e8e0'; x.fillRect(74, 20, 40, 22); x.fillStyle = '#222'; for (let n = 0; n < 4; n++) x.fillRect(78, 24 + n * 4, 32, 2); return canvasTex(cv, { repeat: false }); }), roughness: 0.7, metalness: 0.3 });
+    for (const c of list) { const y = c.tier * CH + CH / 2, w = c.rot ? CW2 : CL, d = c.rot ? CL : CW2; k.block(CONT[((c.seed ?? (c.z * 7 + c.tier * 3)) >>> 0) % CONT.length], c.x, y, c.z, w - 0.02, CH - 0.02, d - 0.02, { col: false, uv: CH });
+      for (const e of [-1, 1]) { const g = new THREE.PlaneGeometry(CW2 - 0.14, CH - 0.14); if (c.rot) { g.rotateY(e > 0 ? 0 : Math.PI); k.prop(doorM, g, c.x, y, c.z + e * (CL / 2 + 0.002)); } else { g.rotateY(e * Math.PI / 2); k.prop(doorM, g, c.x + e * (CL / 2 + 0.002), y, c.z); } } } }
   k.scatter(8, 0.9, (x, z) => { const h = k.pick([0.8, 1.0, 1.2]); k.block(wood, x, h / 2, z, 1.2, h, 1.2, { kind: 'cover', cmat: 'wood', uv: 1.2 }); k.block(cap, x, h + 0.04, z, 1.1, 0.08, 1.1, { col: false }); });
   k.scatter(1, 1.6, (x, z) => { k.block(yellow, x, 0.7, z, 1.2, 1.0, 2.0, { kind: 'cover', cmat: 'metal' }); k.block(steel, x, 1.6, z - 0.2, 1.1, 0.9, 1.0, { col: false }); k.block(steel, x, 1.4, z + 1.1, 0.9, 2.8, 0.12, { col: false }); k.block(steel, x, 0.2, z + 1.7, 0.8, 0.06, 1.2, { col: false }); });
   const flood = glowMat('nk:flood', 0xf4f8ff, 2.2);
   for (const [x, z] of [[-k.W / 2 + 1.2, -10], [k.W / 2 - 1.2, -24], [-k.W / 2 + 1.2, -38]]) lamp(k, x, z, 8, flood, steel);
   k.drumCluster(k.range(-7, 7), -k.L * 0.62, 4); k.drumCluster(k.range(-7, 7), -k.L * 0.25, 2);
-  // ---- the gantry: BAYHEM's rubber-tyred gantry crane straddling the yard, a box on its hook (the set piece)
+  // ---- the gantry crane straddling the yard, a box on its hook (the set piece)
   const gz = -k.L * 0.56, gx = k.range(-3, 3), GS = 0.86;
-  { const rtg = buildRTG({ seed: seed + 1 }); rtg.root.scale.setScalar(GS); rtg.root.position.set(0, 0, gz); k.root.add(rtg.root);
-    rtg.setTrolley(Math.max(-9, Math.min(6.5, gx / GS))); rtg.setHoist(7.6 / GS);
-    for (const c of rtg.colliders) { if (Math.abs(c.min[0]) > 13 && Math.abs(c.max[0]) > 13) continue; k.col.add([c.min[0] * GS, 0, gz + c.min[2] * GS], [c.max[0] * GS, Math.min(8, c.max[1] * GS), gz + c.max[2] * GS], { kind: 'pole', mat: 'metal' }); }
-    for (const sx of [-1, 1]) k.claim(sx * 11.5 * GS, gz, 5.4); }
+  { // our own gantry: four legs on bogies, twin box girders, a trolley over the hook, a cab, floodlights
+    const LX = 9.9, LZ = 3.4, TOP = 10.6;
+    for (const sx of [-1, 1]) { for (const sz of [-1, 1]) { k.block(yellow, sx * LX, TOP / 2, gz + sz * LZ, 0.55, TOP, 0.55, { kind: 'pole', cmat: 'metal', uv: 2 }); k.block(steel, sx * LX, 0.45, gz + sz * LZ, 0.9, 0.9, 1.6, { col: false }); }
+      k.block(yellow, sx * LX, 1.1, gz, 0.5, 0.5, LZ * 2, { kind: 'pole', cmat: 'metal', uv: 2 }); k.block(yellow, sx * LX, TOP - 0.3, gz, 0.5, 0.6, LZ * 2 + 0.6, { col: false, uv: 2 });
+      for (let j = 0; j < 14; j++) k.block(steel, sx * (LX + 0.34), 1.6 + j * 0.62, gz + LZ, 0.5, 0.04, 0.04, { col: false }); k.block(steel, sx * (LX + 0.58), 5.6, gz + LZ, 0.04, 8.8, 0.04, { col: false });
+      k.block(flood, sx * (LX - 0.5), TOP - 0.75, gz, 0.3, 0.2, 1.4, { col: false }); k.claim(sx * LX, gz, 5.0); }
+    for (const sz of [-1, 1]) k.block(yellow, 0, TOP + 0.5, gz + sz * 1.3, LX * 2 + 2.4, 1.0, 0.6, { col: false, uv: 2 });
+    k.block(steel, gx, TOP + 0.6, gz, 2.6, 0.8, 3.4, { col: false }); k.block(steel, gx, TOP - 0.2, gz, 1.6, 0.5, 1.6, { col: false });
+    k.block(yellow, gx + 3.0, TOP - 1.0, gz + 0.9, 1.6, 1.7, 1.5, { col: false, uv: 2 }); k.block(stdMat('nk2:cabGlass', { color: 0x1c2a34, roughness: 0.2, metalness: 0.6 }), gx + 3.0, TOP - 1.0, gz + 0.14, 1.3, 1.0, 0.04, { col: false });
+    k.block(stdMat('nk2:haz', { color: 0x1a1a1a, roughness: 0.8 }), 0, TOP + 0.5, gz + 1.61, 6, 0.5, 0.02, { col: false }); }
   k.claim(gx, gz, 3.8);
   // ---- Norilsk: the nickel smelter's stacks pouring into the sky, the city's painted panel blocks,
   //      heating mains on trestles (nothing is buried in permafrost), Cyrillic yard signs
@@ -360,7 +374,7 @@ function losangeles(scene, seed, depth) {
   return k.finish();
 }
 
-export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles };
+export const WORLDS = { moscow, tokyo, tijuana, hongkong, norilsk, losangeles, berlin };
 // async art (Bayhem's lobby builds its marble textures asynchronously): wait for it before the first room
 export const preloadWorlds = () => Promise.resolve();
 export const WORLD_IDS = Object.keys(WORLDS);

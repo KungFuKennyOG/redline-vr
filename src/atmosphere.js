@@ -164,7 +164,7 @@ const NOON_B = {
   fog: new THREE.Color(0.6, 0.6, 0.62), fogSun: [1.0, 0.8, 0.6], rim: [0.5, 0.42, 0.34],
 };
 const GOLD0 = { ...GOLD }, BLUE0 = { ...BLUE };
-export const clearShared = { value: 0 };
+export const clearShared = { value: 0 }, skyGainShared = { value: 1 };
 export function setLook(name) {
   const steel = name === 'steel', noon = name === 'noon';
   lookShared.value = steel || noon ? 1 : 0; clearShared.value = noon ? 1 : 0;
@@ -201,6 +201,7 @@ uniform float time;
 uniform float dusk; // 0 = golden hour, 1 = blue hour (sun under the horizon)
 uniform float look; // 1 = REDLINE overcast
 uniform float clearSky; // 1 = REDLINE hard clear daylight
+uniform float skyGain; // dims the whole sky (city night under cloud)
 varying vec3 vDir;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -273,13 +274,13 @@ vec3 skyCol(vec3 d){
     if (h < 0.0) s = mix(vec3(0.76, 0.78, 0.78), vec3(0.42, 0.42, 0.4), smoothstep(0.0, -0.2, h));
     c = mix(c, s, clearSky);
   }
-  return c;
+  return c * skyGain;
 }
 `;
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, skyGain: skyGainShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main(){
@@ -306,7 +307,7 @@ export function createSky() {
 export function createEnvironment(renderer) {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, clearSky: clearShared, skyGain: skyGainShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
     fragmentShader: skyGLSL + `void main(){ vec3 d = normalize(vDir); vec3 c = skyCol(d);
       // darker ground hemisphere so cars get a horizon line
