@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { box } from '../../geom.js';
 import { buildCivilian } from '../../vehicles.js';
 import { skylineTexture } from '../../textures.js';
+import { tokyo } from './tokyo/world.js';
 import { Kit, VEST, cached, paintTex, stdMat, facadeMat, shopFacadeMat, metalMat, concMat, glowMat, signMat } from './kit.js';
 
 // =====================================================================================
@@ -11,7 +12,7 @@ import { Kit, VEST, cached, paintTex, stdMat, facadeMat, shopFacadeMat, metalMat
 const PAINTS = [0x7a1912, 0x1c2633, 0xb9b6ae, 0x2c2e31, 0x5b6a72, 0xd8d3c6, 0x3a4a3a, 0x8c6a2e, 0x10131a, 0x9aa0a4];
 const paint = (i) => cached('paint:' + i, () => new THREE.MeshPhysicalMaterial({ color: PAINTS[i % PAINTS.length], metalness: 0.35, roughness: 0.28, clearcoat: 0.8, clearcoatRoughness: 0.2, envMapIntensity: 1.2 }));
 
-function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
+export function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
   const v = buildCivilian(paint(Math.floor(k.r() * PAINTS.length)), style);
   v.root.position.set(x, 0, z); v.root.rotation.y = yaw;
   v.root.traverse(o => { if (o.isMesh) o.castShadow = o !== v.blob; });
@@ -23,7 +24,7 @@ function car(k, x, z, yaw, style = Math.floor(k.r() * 3)) {
   return c;
 }
 // a ring of city blocks around the room, standing on baseY
-function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true } = {}) {
+export function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.06, hMin = 14, hMax = 60, tallP = 0.18, skyline = true } = {}) {
   let s = seed * 7919 + 1; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
   const sets = [0, 1, 2].map(i => ({ mat: cached('ring:' + i + ':' + emissive, () => {
     const m = facadeMat(220 + i * 37, emissive).clone();
@@ -64,7 +65,7 @@ function cityRing(k, baseY, seed, { n = 90, near = 34, far = 300, emissive = 0.0
     m.position.set(0, baseY + 90, cz); m.renderOrder = -1; k.root.add(m);
   }
 }
-function hutAlcove(k, x, z, mat) {
+export function hutAlcove(k, x, z, mat) {
   // a little bulkhead with its mouth toward +z (the way you come from): goons step out of it
   const w = 2.4, d = 2.2, h = 2.5, t = 0.2;
   k.block(mat, x - w / 2, h / 2, z - d / 2, t, h, d, { kind: 'bound' });
@@ -75,11 +76,11 @@ function hutAlcove(k, x, z, mat) {
   k.alcoves.push({ x0: x - w / 2, x1: x + w / 2, z0: z - d, z1: z, side: 0, zc: z - d / 2, X: x, spawn: [x, z - d * 0.55], out: [x + k.range(-1, 1), z + 2.2] });
   k.claim(x, z - d / 2, 2.4);
 }
-const alcoveZs = (k, n) => { const out = []; for (let i = 0; i < n; i++) out.push(-k.L * (0.3 + 0.6 * (i + 0.5) / n) + k.range(-1.5, 1.5)); return out; };
-function finishAlcoves(k) {
+export const alcoveZs = (k, n) => { const out = []; for (let i = 0; i < n; i++) out.push(-k.L * (0.3 + 0.6 * (i + 0.5) / n) + k.range(-1.5, 1.5)); return out; };
+export function finishAlcoves(k) {
   for (const a of k.alcoves) if (!a.spawn) { const ad = a.x1 - a.x0; a.spawn = [a.X + a.side * ad * 0.55, a.zc]; a.out = [a.X - a.side * 2.4, a.zc + k.range(-1, 1)]; }
 }
-function lamp(k, x, z, h, glow, pole) {
+export function lamp(k, x, z, h, glow, pole) {
   k.block(pole, x, h / 2, z, 0.14, h, 0.14, { kind: 'pole', cmat: 'metal', data: { small: true } });
   k.block(pole, x, h, z, 1.3, 0.08, 0.1, { col: false });
   k.block(glow, x, h - 0.08, z, 1.2, 0.08, 0.26, { col: false });
@@ -139,45 +140,6 @@ function moscow(scene, seed, depth) {
   cityRing(k, -42, seed, { n: 110, emissive: 0.05, hMin: 20, hMax: 46, tallP: 0.12 });
   finishAlcoves(k);
   k.meta = { id: 'moscow', title: 'MOSCOW', sub: '14:10  ·  ROOFTOPS', look: 'steel', dusk: 0.12, sunElev: 50, light: { fogNear: 40, fogFar: 520 }, setpiece: { kind: 'gunship', side: k.r() < 0.5 ? -1 : 1, z: -29 }, music: 0.9 };
-  return k.finish();
-}
-
-// ------------------------------------------------------------------------------------- 2. TOKYO, back streets, night
-function tokyo(scene, seed, depth) {
-  const k = new Kit(scene, { L: 48, W: 12, seed });
-  const road = stdMat('tk:road', { map: paintTex('tkroad', 512, '#1d1f24', (x, S, r) => {
-    for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(${r() < 0.5 ? '70,90,140' : '160,60,120'},${0.05 + r() * 0.08})`; x.beginPath(); x.ellipse(r() * S, r() * S, 20 + r() * 80, 10 + r() * 30, r() * 3, 0, 6.3); x.fill(); }
-    x.fillStyle = 'rgba(230,230,220,0.7)'; x.fillRect(S * 0.5 - 4, 0, 8, S * 0.4);
-  }), roughness: 0.28, metalness: 0.2 });
-  const dark = concMat('tk', [0.26, 0.27, 0.3], 17), steel = metalMat('tk', 0x50565e, 0.45, 0.7);
-  k.block(road, 0, -0.1, -k.L / 2, k.W + 5, 0.2, k.L, { col: false, uv: 6 });
-  const fac = [shopFacadeMat(411), shopFacadeMat(457), shopFacadeMat(503)];
-  for (const side of [-1, 1]) k.sideWall(side, alcoveZs(k, 2), (z0, z1) => {
-    // split the run into buildings of different heights
-    for (let z = z0; z < z1 - 0.01;) { const len = Math.min(z1 - z, k.range(6, 11)), h = k.range(11, 24); k.block(k.pick(fac), side * (k.W / 2 + 3), h / 2, z + len / 2, 6, h, len, { kind: 'bound', uv: 20 }); z += len; }
-  }, { ah: 2.6 });
-  for (const z of [0, -k.L]) { const zz = z === 0 ? 3 : -3; k.endWall(z, (x0, x1) => k.block(fac[0], (x0 + x1) / 2, 9, z + zz, x1 - x0, 18, 6, { kind: 'bound', uv: 20 }), () => k.block(fac[0], 0, (18 + VEST.h) / 2 + 0.2, z + zz, VEST.door, 18 - VEST.h - 0.4, 6, { col: false, uv: 20 })); }
-  k.vestibule('in'); k.vestibule('out');
-  // neon: blade signs up the walls, both sides, every few metres
-  const NEON = [['RAMEN', '#ff3d6e'], ['KARAOKE', '#35e0ff'], ['BAR', '#ffd23d'], ['24H', '#5dff8a'], ['HOTEL', '#ff5df0'], ['SUSHI', '#ff7a2e'], ['ARCADE', '#7d8bff'], ['SAUNA', '#ff3d3d']];
-  for (let i = 0; i < 12; i++) {
-    const side = i % 2 ? 1 : -1, z = -3 - (i / 12) * (k.L - 6) + k.range(-1, 1), y = k.range(3.6, 8.5), [txt, col] = NEON[(i + seed) % NEON.length];
-    const m = signMat('neon:' + txt, txt, col, '#08080c', { glow: 2.2, w: 96, h: 320, font: 'bold 78px Anton, Impact, sans-serif' });
-    // vertical blade: text stacked by rotating the quad
-    const g = box(0.14, 2.8, 0.9); k.prop(m, g, side * (k.W / 2 - 0.5), y, z);
-    k.block(glowMat('neonc:' + col, new THREE.Color(col).getHex(), 2.4), side * (k.W / 2 - 0.5), y - 1.5, z, 0.16, 0.08, 0.95, { col: false });
-  }
-  // street furniture: vending machines (lit), crates, bins, kei vans, bikes racks, paper lanterns over the road
-  const vend = [glowMat('vendA', 0x9fe8ff, 1.3), glowMat('vendB', 0xff5a5a, 1.1), glowMat('vendC', 0xfff2b0, 1.2)];
-  for (let i = 0; i < 6; i++) { const side = i % 2 ? 1 : -1, z = k.range(-k.L + 5, -5), x = side * (k.W / 2 - 0.5); if (!k.clearOf(x, z, 0.7)) continue; k.claim(x, z, 0.8); k.block(steel, x, 0.95, z, 0.8, 1.9, 1.1, { kind: 'cover', cmat: 'metal' }); k.block(k.pick(vend), x - side * 0.41, 1.15, z, 0.03, 1.2, 0.9, { col: false }); }
-  car(k, -2.6, -k.L * 0.36, 0, 1); car(k, 2.8, -k.L * 0.68, Math.PI, 2);
-  k.scatter(7, 0.8, (x, z) => { const h = k.pick([0.6, 0.9, 1.2]); k.block(k.pick([dark, steel]), x, h / 2, z, 1.0, h, 0.8, { kind: 'cover', uv: 1.5 }); });
-  k.scatter(2, 1.0, (x, z) => k.block(metalMat('tkbin', 0x2d5c46, 0.7, 0.4), x, 0.6, z, 1.6, 1.2, 1.0, { kind: 'cover', cmat: 'metal' }));
-  const lant = glowMat('lantern', 0xff4a28, 2.0);
-  for (let z = -6; z > -k.L + 4; z -= 7) { k.block(steel, 0, 5.2, z, k.W, 0.02, 0.02, { col: false }); for (let x = -k.W / 2 + 1.2; x < k.W / 2; x += 1.9) { const g = new THREE.SphereGeometry(0.2, 8, 6); g.scale(1, 1.25, 1); k.prop(lant, g, x, 5.0 - Math.abs(Math.sin(x)) * 0.25, z); } }
-  k.drumCluster(k.range(-2, 2), -k.L * 0.5, 2);
-  finishAlcoves(k);
-  k.meta = { id: 'tokyo', title: 'TOKYO', sub: '23:40  ·  BACK STREETS', look: 'gold', dusk: 1, sunElev: 12, light: { sun: 0.25, hemi: 1.15, fog: [0.07, 0.05, 0.12], fogNear: 14, fogFar: 150, exposure: 1.05 }, setpiece: { kind: 'ram', x: k.r() < 0.5 ? -2.4 : 2.4, z: -k.L * 0.5 }, music: 1.0 };
   return k.finish();
 }
 
