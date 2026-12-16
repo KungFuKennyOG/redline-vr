@@ -51,6 +51,7 @@ export class Gore {
     game.scene.add(this.mesh);
     this.n = 0; this.pools = []; this.fountains = [];
   }
+  clear() { this.n = 0; this.mesh.count = 0; this.pools = []; this.fountains = []; }
   // a splat on a surface at P facing n (size in metres)
   splat(P, n, size, pool = false) {
     const i = this.n % this.N; this.n++;

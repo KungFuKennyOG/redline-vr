@@ -6,7 +6,17 @@ and never stop moving.
 
 Built on the BAYHEM engine (three.js r170 + Vite, all procedural: no asset files).
 
-## Level 1: CODE BLUE
+## ∞ EVERY DOOR (the main mode)
+An endless run. Every stairwell door opens in another country at another hour: Moscow rooftops at dawn
+(leap the alleys, crash through a window), a Tokyo back street at midnight, a Tijuana market at sunset,
+a Hong Kong office floor at blue hour, a Norilsk freight yard in the snow, a Los Angeles parking level.
+Each room is a short scripted beat with its own set piece (gunship, ramming van, fireworks stall, window
+breach, container drop, car-bomb chain). The exit door always opens when you reach it; the draining heart
+is what keeps you killing. Die and you are back at door one in a second (trigger / R).
+
+`?level=endless&world=tokyo&seed=7` starts in a given world. Code: `src/levels/endless/`.
+
+## Level 1: CODE BLUE (`?level=redline`)
 Meridian Medical, golden hour. A scripted run with set pieces, BAYHEM-style:
 
 1. **Wake**: flatline on a gurney in the glass skybridge. CLEAR. CLEAR. You're back.

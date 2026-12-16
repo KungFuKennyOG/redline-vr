@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { textTexture } from './textures.js';
 
 const texCache = new Map();
 const _hv = new THREE.Vector3(), _hq = new THREE.Quaternion(), _hm = new THREE.Matrix4(), _hu = new THREE.Vector3(), _hp = new THREE.Vector3();
@@ -15,43 +14,59 @@ function roundPlate(ctx, x, y, w, h, r, fill, blur) {
   ctx.save(); ctx.fillStyle = fill; ctx.shadowColor = fill; ctx.shadowBlur = blur;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore();
 }
-// soft dark halo behind a callout's text (drawn under it) so it still reads in front of a fireball
-function backed(tt, size, hasSub) {
-  const c = tt.canvas; if (!c) return tt;
-  const x = c.getContext('2d'), W = c.width, H = c.height, pad = 40;
-  x.save(); x.globalCompositeOperation = 'destination-over';
-  const cy = pad + size * 0.68 + (hasSub ? size * 0.2 : 0), h = size * (hasSub ? 1.45 : 1.05), w = W - pad * 1.2;
-  x.fillStyle = 'rgba(12,6,2,0.5)'; x.shadowColor = 'rgba(12,6,2,0.55)'; x.shadowBlur = size * 0.32;
-  x.beginPath(); x.roundRect((W - w) / 2, cy - h / 2, w, h, h / 2); x.fill();
-  x.restore();
-  tt.texture.needsUpdate = true;
-  return tt;
-}
-// title card: chrome title (textTexture) + subtitle line on a dark soft plate so it reads against a bright sky
-function titleTexture(text, sub) {
-  const size = 220, tt = textTexture(text, { size, color: 'chrome', stroke: 12, padding: 70 });
-  if (!sub) return { ...tt, hk: 1 };
-  const src = tt.canvas, fs = 54, font = `700 ${fs}px Oswald, sans-serif`;
-  const m = document.createElement('canvas').getContext('2d'); m.font = font;
-  const sw = m.measureText(sub).width + fs * 0.12 * sub.length * 0.35;
-  const textBottom = 70 + size * 0.68 + size * 0.42, subY = textBottom + fs * 0.95;
-  const W = Math.ceil(Math.max(src.width, sw + fs * 3)), H = Math.ceil(Math.max(src.height, subY + fs * 1.25));
+// ---- REDLINE type: hard slabs, no chrome, no glow. Barlow Condensed italic for shouting, Plex Mono for data ----
+export const RED = '#ff1e2d', PAPER = '#f3f2ee', INK = '#0b0b0c';
+export const FD = (px, w = 900) => `italic ${w} ${px}px "Barlow Condensed", Impact, sans-serif`;
+export const FB = (px, w = 700) => `${w} ${px}px "Barlow Condensed", sans-serif`;
+export const FM = (px, w = 600) => `${w} ${px}px "IBM Plex Mono", monospace`;
+const _meas = document.createElement('canvas').getContext('2d');
+function para(x, x0, y0, w, h, k, fill) { x.fillStyle = fill; x.beginPath(); x.moveTo(x0 + k, y0); x.lineTo(x0 + w + k, y0); x.lineTo(x0 + w - k, y0 + h); x.lineTo(x0 - k, y0 + h); x.closePath(); x.fill(); }
+// a callout: italic caps stamped on a slanted slab with a hard offset shadow slab (huge = white on red, big = black on white, small = white on black)
+function slabTexture(text, style, sub) {
+  const size = style === 'huge' ? 150 : style === 'big' ? 120 : 84, pad = 40;
+  _meas.font = FD(size); const tw = _meas.measureText(text).width;
+  const sfs = Math.round(size * 0.24); _meas.font = FM(sfs, 600); const sw = sub ? _meas.measureText(sub).width + sfs * 1.2 : 0;
+  const bw = tw + size * 0.42, bh = size * 0.98, k = bh * 0.11;
+  const W = Math.ceil(Math.max(bw, sw) + pad * 2 + size * 0.3), H = Math.ceil(size * 1.35 + pad * 2 + (sub ? size * 0.4 : 0));
   const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const x = c.getContext('2d');
-  // plate: soft dark band with warm hairlines (behind both the subtitle and the title's lower glow)
-  const pw = sw + fs * 1.8, ph = fs * 1.42, px = (W - pw) / 2, py = subY - ph / 2;
-  roundPlate(x, px, py, pw, ph, ph / 2, 'rgba(10,6,3,0.66)', fs * 0.7);
-  const hl = x.createLinearGradient(px, 0, px + pw, 0);
-  hl.addColorStop(0, 'rgba(255,150,50,0)'); hl.addColorStop(0.5, 'rgba(255,160,60,0.85)'); hl.addColorStop(1, 'rgba(255,150,50,0)');
-  x.fillStyle = hl; x.fillRect(px + ph * 0.4, py + 2, pw - ph * 0.8, 3); x.fillRect(px + ph * 0.4, py + ph - 5, pw - ph * 0.8, 3);
-  x.drawImage(src, (W - src.width) / 2, 0);
-  x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
-  if ('letterSpacing' in x) x.letterSpacing = '4px';
-  x.shadowColor = 'rgba(0,0,0,0.95)'; x.shadowBlur = 10; x.fillStyle = '#fff0d8';
-  x.fillText(sub, W / 2, subY + 2);
+  const x = c.getContext('2d'), cy = pad + size * 0.68, x0 = (W - bw) / 2, y0 = cy - bh / 2, off = size * 0.07;
+  const [slab, shadow, ink] = style === 'huge' ? [RED, INK, '#ffffff'] : style === 'big' ? [PAPER, RED, INK] : ['rgba(11,11,12,0.86)', null, '#ffffff'];
+  if (shadow) para(x, x0 + off, y0 + off, bw, bh, k, shadow);
+  para(x, x0, y0, bw, bh, k, slab);
+  if (style === 'small') para(x, x0, y0, size * 0.09, bh, k, RED);
+  x.font = FD(size); x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = ink;
+  x.fillText(text, W / 2 - size * 0.02, cy + size * 0.345);
+  if (sub) {
+    const sy = y0 + bh + off + sfs * 0.95, sh = sfs * 1.55;
+    x.fillStyle = INK; x.fillRect((W - sw) / 2, sy - sh / 2, sw, sh);
+    x.font = FM(sfs, 600); x.textBaseline = 'middle'; x.fillStyle = '#ffffff'; x.fillText(sub, W / 2, sy + 1);
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  tt.texture.dispose();
-  return { texture: t, aspect: W / H, hk: H / src.height };
+  return { texture: t, aspect: W / H, canvas: c };
+}
+// location card, like a film's place-and-time super: a red rule, the place in white italic caps, a mono data line under it
+function titleTexture(text, sub) {
+  const size = 220, pad = 60, REF = 437;
+  _meas.font = FD(size); const tw = _meas.measureText(text).width;
+  const fs = 46, sp = 7; _meas.font = FM(fs, 600);
+  const lines = sub ? String(sub).split('\n') : [], lw = lines.map((l) => _meas.measureText(l).width + sp * l.length + fs * 1.1), sw = Math.max(0, ...lw);
+  const bar = 18, gap = 34, cw = bar + gap + Math.max(tw + 20, sw), lh = fs * 1.75;
+  const W = Math.ceil(cw + pad * 2), H = Math.ceil(pad * 2 + size * 0.86 + (lines.length ? fs * 0.55 + lh * lines.length : 0));
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), x0 = pad, top = pad, base = top + size * 0.8;
+  x.fillStyle = RED; x.fillRect(x0, top + 6, bar, H - pad * 2 - 6);
+  x.font = FD(size); x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round';
+  x.fillStyle = INK; x.fillText(text, x0 + bar + gap + 9, base + 9);
+  x.strokeStyle = INK; x.lineWidth = 10; x.strokeText(text, x0 + bar + gap, base);
+  x.fillStyle = '#ffffff'; x.fillText(text, x0 + bar + gap, base);
+  x.font = FM(fs, 600); x.textBaseline = 'middle'; if ('letterSpacing' in x) x.letterSpacing = sp + 'px';
+  lines.forEach((l, i) => {
+    const sy = base + fs * 1.45 + i * lh, sh = fs * 1.6;
+    x.fillStyle = i ? RED : INK; x.fillRect(x0 + bar + gap, sy - sh / 2, lw[i], sh);
+    x.fillStyle = '#ffffff'; x.fillText(l, x0 + bar + gap + fs * 0.5, sy + 2);
+  });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return { texture: t, aspect: W / H, hk: H / REF };
 }
 function cachedText(key, fn) {
   if (!texCache.has(key)) texCache.set(key, fn());
@@ -83,9 +98,9 @@ export class HUD {
     // damage vignette
     this.hurt = plane(vignetteTexture('rgba(120,0,0,0)', 'rgba(160,6,0,0.95)'), 4.2, 4.2);
     this.hurt.position.set(0, 0, -0.9); this.hurt.material.opacity = 0;
-    this.slow = plane(vignetteTexture('rgba(30,14,0,0)', 'rgba(25,10,0,0.85)'), 4.2, 4.2);
+    this.slow = plane(vignetteTexture('rgba(0,0,0,0)', 'rgba(2,4,8,0.9)'), 4.2, 4.2);
     this.slow.position.set(0, 0, -0.91); this.slow.material.opacity = 0;
-    this.white = plane(null, 4, 4, { color: 0xfff0d8 }); this.white.position.set(0, 0, -0.89); this.white.material.opacity = 0;
+    this.white = plane(null, 4, 4, { color: 0xffffff }); this.white.position.set(0, 0, -0.89); this.white.material.opacity = 0;
     this.black = plane(null, 4, 4, { color: 0x000000 }); this.black.position.set(0, 0, -0.88); this.black.material.opacity = 0;
     // comfort vignette (VR locomotion): tunnel the periphery while moving / right after a snap turn
     this.comfort = plane(vignetteTexture('rgba(0,0,0,0)', 'rgba(0,0,0,1)'), 2.6, 2.6);
@@ -107,9 +122,9 @@ export class HUD {
     this.wp.renderOrder = 140; this.wp.center.set(0.5, 0.2); scene.add(this.wp); this.wpPos = null; this.wpDist = -1;
     // hit marker
     const hm = document.createElement('canvas'); hm.width = hm.height = 128;
-    const hx = hm.getContext('2d'); hx.strokeStyle = '#fff'; hx.lineWidth = 9; hx.lineCap = 'round';
+    const hx = hm.getContext('2d'); hx.strokeStyle = '#fff'; hx.lineWidth = 7; hx.lineCap = 'butt';
     hx.shadowColor = 'rgba(0,0,0,0.8)'; hx.shadowBlur = 6;
-    for (const [a, b, c, d] of [[24, 24, 50, 50], [104, 24, 78, 50], [24, 104, 50, 78], [104, 104, 78, 78]]) { hx.beginPath(); hx.moveTo(a, b); hx.lineTo(c, d); hx.stroke(); }
+    for (const [a, b, c, d] of [[20, 20, 46, 46], [108, 20, 82, 46], [20, 108, 46, 82], [108, 108, 82, 82]]) { hx.beginPath(); hx.moveTo(a, b); hx.lineTo(c, d); hx.stroke(); }
     const hmt = new THREE.CanvasTexture(hm);
     this.marker = plane(hmt, 0.06, 0.06); this.marker.position.set(0, 0, -1.2); this.marker.material.opacity = 0;
     this.root.add(this.marker);
@@ -121,10 +136,12 @@ export class HUD {
     this.lastHit = new THREE.Vector3(); this.lastHitT = -1;
     // crosshair (desktop only)
     const ch = document.createElement('canvas'); ch.width = ch.height = 64;
-    const cx = ch.getContext('2d'); cx.fillStyle = 'rgba(255,240,220,0.9)'; cx.shadowColor = 'rgba(0,0,0,0.9)'; cx.shadowBlur = 4;
-    cx.beginPath(); cx.arc(32, 32, 3.2, 0, Math.PI * 2); cx.fill();
-    cx.fillRect(10, 31, 12, 2); cx.fillRect(42, 31, 12, 2); cx.fillRect(31, 10, 2, 12); cx.fillRect(31, 42, 2, 12);
-    this.cross = plane(new THREE.CanvasTexture(ch), 0.035, 0.035); this.cross.position.set(0, 0, -1.2);
+    const cx = ch.getContext('2d'); cx.shadowColor = 'rgba(0,0,0,0.9)'; cx.shadowBlur = 3;
+    cx.strokeStyle = 'rgba(255,255,255,0.92)'; cx.lineWidth = 2.4;
+    for (const a of [0.35, Math.PI + 0.35]) { cx.beginPath(); cx.arc(32, 32, 15, a, a + Math.PI - 0.7); cx.stroke(); }
+    cx.fillStyle = '#fff'; cx.fillRect(30.5, 30.5, 3, 3);
+    cx.fillStyle = '#ff1e2d'; cx.fillRect(4, 31, 9, 2); cx.fillRect(51, 31, 9, 2);
+    this.cross = plane(new THREE.CanvasTexture(ch), 0.042, 0.042); this.cross.position.set(0, 0, -1.2);
     this.root.add(this.cross);
     // subtitle
     this.subCanvas = document.createElement('canvas'); this.subCanvas.width = 1024; this.subCanvas.height = 160;
@@ -199,41 +216,34 @@ export class HUD {
   _drawWp(d) {
     const c = this.wpCanvas, x = c.getContext('2d');
     x.clearRect(0, 0, 128, 160);
-    x.shadowColor = 'rgba(255,110,20,0.9)'; x.shadowBlur = 14;
-    x.fillStyle = 'rgba(255,170,60,0.95)';
-    x.beginPath(); x.moveTo(64, 98); x.lineTo(88, 74); x.lineTo(64, 50); x.lineTo(40, 74); x.closePath(); x.fill();
-    x.shadowBlur = 0; x.fillStyle = 'rgba(40,16,4,0.9)'; x.beginPath(); x.moveTo(64, 88); x.lineTo(78, 74); x.lineTo(64, 60); x.lineTo(50, 74); x.closePath(); x.fill();
-    x.font = '700 30px Oswald, sans-serif'; x.textAlign = 'center'; x.fillStyle = '#fff2dc'; x.shadowColor = 'rgba(0,0,0,0.9)'; x.shadowBlur = 6;
-    x.fillText(d + ' M', 64, 34);
+    // a red chevron pointing down at the spot, distance on a black tag above it
+    x.fillStyle = INK; x.beginPath(); x.moveTo(34, 56); x.lineTo(64, 104); x.lineTo(94, 56); x.lineTo(80, 56); x.lineTo(64, 82); x.lineTo(48, 56); x.closePath(); x.fill();
+    x.fillStyle = RED; x.beginPath(); x.moveTo(38, 52); x.lineTo(64, 94); x.lineTo(90, 52); x.lineTo(78, 52); x.lineTo(64, 75); x.lineTo(50, 52); x.closePath(); x.fill();
+    const lab = d + 'M'; x.font = FM(24, 700); const lw = x.measureText(lab).width + 16;
+    x.fillStyle = INK; x.fillRect(64 - lw / 2, 10, lw, 32);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#fff'; x.fillText(lab, 64, 27);
     this.wpTex.needsUpdate = true;
   }
   objective(text, dur = 6) {
     const c = this.objCanvas, ctx = c.getContext('2d'), T = text.toUpperCase();
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    let fs = 66;
-    for (;;) { ctx.font = `700 ${fs}px Oswald, sans-serif`; if (ctx.measureText(T).width < c.width - 150 || fs <= 36) break; fs -= 2; }
-    const tw = ctx.measureText(T).width, pw = Math.min(c.width - 40, Math.max(420, tw + 110)), px = (c.width - pw) / 2;
-    // backing plate: dark soft pill + orange accent bar, label tab on top
-    roundPlate(ctx, px, 52, pw, 108, 22, 'rgba(10,6,3,0.68)', 18);
-    ctx.fillStyle = '#ff8a2a'; ctx.fillRect(px + 22, 155, pw - 44, 4);
-    roundPlate(ctx, c.width / 2 - 112, 14, 224, 46, 10, 'rgba(255,128,32,0.95)', 0);
-    ctx.font = '400 34px Anton, Impact, sans-serif'; ctx.fillStyle = '#1a0c04';
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '5px';
-    ctx.fillText('OBJECTIVE', c.width / 2 + 2, 38);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
-    ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 8;
-    ctx.font = `700 ${fs}px Oswald, sans-serif`; ctx.fillStyle = '#fff4e2'; ctx.fillText(T, c.width / 2, 108);
-    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    let fs = 62;
+    for (;;) { ctx.font = FD(fs, 800); if (ctx.measureText(T).width < c.width - 330 || fs <= 34) break; fs -= 2; }
+    const tw = ctx.measureText(T).width, tag = 150, pw = tw + 70, px = (c.width - pw - tag) / 2, y0 = 56, h = 84, k = 9;
+    // a red NEXT tag butted against a black slab, both slanted
+    para(ctx, px, y0, tag, h, k, RED); para(ctx, px + tag, y0, pw, h, k, 'rgba(11,11,12,0.88)');
+    ctx.font = FM(30, 700); ctx.fillStyle = '#fff'; ctx.fillText('NEXT', px + tag / 2, y0 + h / 2 + 2);
+    ctx.font = FD(fs, 800); ctx.fillStyle = '#fff'; ctx.fillText(T, px + tag + pw / 2, y0 + h / 2 + 3);
     this.objTex.needsUpdate = true; this.objT = dur;
   }
   _drawWarn() {
     const c = this.warnCanvas, x = c.getContext('2d');
     x.clearRect(0, 0, 256, 256);
     x.shadowColor = 'rgba(0,0,0,0.8)'; x.shadowBlur = 10;
-    x.fillStyle = 'rgba(255,60,20,0.92)'; x.beginPath(); x.arc(128, 128, 92, 0, Math.PI * 2); x.fill();
-    x.shadowBlur = 0; x.strokeStyle = '#fff0e0'; x.lineWidth = 8; x.stroke();
-    x.fillStyle = '#fff6ea'; x.font = '400 92px Anton, Impact'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('!', 128, 128);
+    x.fillStyle = RED; x.beginPath(); x.moveTo(128, 30); x.lineTo(226, 128); x.lineTo(128, 226); x.lineTo(30, 128); x.closePath(); x.fill();
+    x.shadowBlur = 0; x.strokeStyle = '#ffffff'; x.lineWidth = 8; x.stroke();
+    x.fillStyle = '#fff6ea'; x.font = 'italic 900 92px "Barlow Condensed", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('!', 128, 128);
     this.warnTex.needsUpdate = true;
   }
   // grenade / danger indicator around the reticle pointing toward a world position (null = hide)
@@ -294,9 +304,7 @@ export class HUD {
     return pos.copy(cp).add(v);
   }
   _spawnCallout(text, pos, style, sub, lane) {
-    const size = style === 'huge' ? 150 : style === 'big' ? 120 : 84;
-    const color = style === 'small' ? '#fff3dc' : style === 'huge' ? 'fire' : 'chrome';
-    const tt = cachedText(text + '|' + style + '|' + sub, () => backed(textTexture(text, { size, color, sub, glow: style === 'small' ? 'rgba(0,0,0,0.8)' : 'rgba(255,110,10,0.95)' }), size, !!sub));
+    const tt = cachedText(text + '|' + style + '|' + sub, () => slabTexture(text, style, sub));
     const mat = new THREE.SpriteMaterial({ map: tt.texture, depthTest: false, depthWrite: false, transparent: true, toneMapped: false, fog: false });
     const s = new THREE.Sprite(mat);
     s.renderOrder = 150;
@@ -338,21 +346,19 @@ export class HUD {
     this.subSpeaker = speaker.toUpperCase();
     const c = this.subCanvas, ctx = c.getContext('2d');
     ctx.clearRect(0, 0, c.width, c.height);
-    ctx.fillStyle = 'rgba(8,5,3,0.55)';
-    const r = 26;
-    ctx.beginPath(); ctx.roundRect(30, 30, c.width - 60, c.height - 60, r); ctx.fill();
     ctx.textBaseline = 'middle';
-    const sp = speaker.toUpperCase() + ':  ';
-    let fs = 40, w0, w1;
+    const sp = speaker.toUpperCase();
+    let fs = 44, w0, w1;
     for (;;) { // shrink long lines to fit the panel
-      ctx.font = `700 ${fs}px Oswald, sans-serif`; w0 = ctx.measureText(sp).width;
-      ctx.font = `500 ${fs}px Oswald, sans-serif`; w1 = ctx.measureText(text).width;
-      if (w0 + w1 < c.width - 110 || fs <= 24) break;
+      ctx.font = FM(fs * 0.6, 700); w0 = ctx.measureText(sp).width + fs * 0.7;
+      ctx.font = FB(fs, 600); w1 = ctx.measureText(text).width;
+      if (w0 + w1 < c.width - 120 || fs <= 26) break;
       fs -= 2;
     }
-    let x = (c.width - (w0 + w1)) / 2;
-    ctx.font = `700 ${fs}px Oswald, sans-serif`; ctx.fillStyle = '#ffae3a'; ctx.fillText(sp, x, c.height / 2);
-    ctx.font = `500 ${fs}px Oswald, sans-serif`; ctx.fillStyle = '#fff4e2'; ctx.fillText(text, x + w0, c.height / 2);
+    const tot = w0 + w1 + fs * 1.1, x0 = (c.width - tot) / 2, h = fs * 1.5, y0 = c.height / 2 - h / 2;
+    ctx.fillStyle = RED; ctx.fillRect(x0, y0, w0, h); ctx.fillStyle = 'rgba(11,11,12,0.82)'; ctx.fillRect(x0 + w0, y0, tot - w0, h);
+    ctx.textAlign = 'center'; ctx.font = FM(fs * 0.6, 700); ctx.fillStyle = '#fff'; ctx.fillText(sp, x0 + w0 / 2, c.height / 2 + 1);
+    ctx.textAlign = 'left'; ctx.font = FB(fs, 600); ctx.fillText(text, x0 + w0 + fs * 0.55, c.height / 2 + 2);
     this.subTex.needsUpdate = true;
     this.subT = dur;
   }
@@ -361,7 +367,7 @@ export class HUD {
     if (this.title) { this.scene.remove(this.title.s); this.title.s.material.map?.dispose(); this.title.s.material.dispose(); }
     const tt = titleTexture(text, sub);
     const mat = new THREE.SpriteMaterial({ map: tt.texture, depthTest: false, transparent: true, toneMapped: false, fog: false });
-    const s = new THREE.Sprite(mat); s.renderOrder = 160;
+    const s = new THREE.Sprite(mat); s.renderOrder = life > 30 ? 210 : 160;
     s.position.copy(pos);
     this.scene.add(s);
     this.title = { s, t: 0, life, aspect: tt.aspect, hk: tt.hk, base: pos.clone() };
@@ -383,15 +389,15 @@ export class HUD {
     ctx.shadowColor = 'rgba(0,0,0,0.85)'; ctx.shadowBlur = 8;
     const g = ctx.createLinearGradient(0, 10, 0, 86);
     g.addColorStop(0, '#fffaf0'); g.addColorStop(0.5, '#ffd38a'); g.addColorStop(1, '#ff9a2a');
-    ctx.fillStyle = g; ctx.font = '400 74px Anton, Impact, sans-serif'; ctx.textBaseline = 'top';
+    ctx.fillStyle = g; ctx.font = 'italic 900 74px "Barlow Condensed", Impact, sans-serif'; ctx.textBaseline = 'top';
     ctx.fillText(String(score).padStart(6, '0'), 14, 8);
-    if (combo > 1) { ctx.fillStyle = '#ff5a1f'; ctx.font = '400 50px Anton, Impact'; ctx.fillText('x' + Math.min(5, combo), 290, 26); }
+    if (combo > 1) { ctx.fillStyle = '#ff5a1f'; ctx.font = 'italic 900 50px "Barlow Condensed", Impact, sans-serif'; ctx.fillText('x' + Math.min(5, combo), 290, 26); }
     // health bar
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(16, 100, 300, 16);
-    const hpc = hp > 50 ? '#f4e3c4' : hp > 25 ? '#ffae3a' : '#ff3a1a';
+    const hpc = hp > 50 ? '#ffffff' : hp > 25 ? '#ffd21a' : RED;
     ctx.fillStyle = hpc; ctx.fillRect(18, 102, 296 * Math.max(0, hp) / 100, 12);
-    ctx.fillStyle = '#fff1dc'; ctx.font = '700 46px Oswald, sans-serif'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 46px "Barlow Condensed", sans-serif'; ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 6;
     ctx.fillText(ammo, 14, 146);
     this.scoreTex.needsUpdate = true;
@@ -404,11 +410,11 @@ export class HUD {
     ctx.clearRect(0, 0, c.width, c.height);
     ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 8;
     ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(8,5,3,0.55)'; ctx.beginPath(); ctx.roundRect(90, 0, 844, 92, 18); ctx.fill(); ctx.restore();
-    ctx.fillStyle = '#fff0d6'; ctx.font = '400 44px Anton, Impact'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff'; ctx.font = 'italic 900 44px "Barlow Condensed", Impact, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     ctx.fillText(name, c.width / 2, 2);
     ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(112, 54, 800, 22);
-    const g = ctx.createLinearGradient(0, 0, c.width, 0); g.addColorStop(0, '#ff3a10'); g.addColorStop(1, '#ffb030');
+    const g = ctx.createLinearGradient(0, 0, c.width, 0); g.addColorStop(0, RED); g.addColorStop(1, RED);
     ctx.fillStyle = g; ctx.fillRect(116, 58, 792 * Math.max(0, f), 14);
     this.bossTex.needsUpdate = true;
   }
@@ -475,7 +481,7 @@ export class HUD {
       if (txt !== this.lastCd) {
         this.lastCd = txt;
         const c = this.cdCanvas, x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);
-        x.font = '400 150px Anton, Impact'; x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.font = 'italic 900 150px "Barlow Condensed", Impact, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
         x.lineWidth = 14; x.strokeStyle = 'rgba(20,4,2,0.85)'; x.strokeText(txt, 256, 100);
         const gr = x.createLinearGradient(0, 30, 0, 170); gr.addColorStop(0, '#ffd2a0'); gr.addColorStop(0.5, '#ff4a1c'); gr.addColorStop(1, '#a80c06');
         x.shadowColor = 'rgba(255,40,10,0.9)'; x.shadowBlur = 24; x.fillStyle = gr; x.fillText(txt, 256, 100);

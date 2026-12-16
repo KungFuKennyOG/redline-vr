@@ -58,6 +58,24 @@ export class RedGame {
   get hp() { return this.heart.hp; }
   get boss() { return this.bossInfo; }
 
+  // ---------------------------------------------------------------- endless mode: a new room replaces the world
+  rebind(world) {
+    for (const s of this.soldiers) { if (s.alive) { s.alive = false; s.root?.removeFromParent(); s.gm.dispose?.(); } }
+    this.soldiers = [];
+    for (const r of this.ragdolls) if (!r.rd.disposed) r.rd.dispose();
+    this.ragdolls = [];
+    for (const f of this.flyers) this.scene.remove(f.mesh);
+    this.flyers = []; this.grenades = []; this.nades = []; this.dangerNade = null;
+    for (const p of [...this.pickups.list]) this.pickups.remove(p);
+    this.holes.count = 0; this.holeN = 0;
+    this.gore.clear();
+    this.world = world; this.col = world.col; Ragdoll.world = this.col;
+    this.scene.remove(this.drumMesh); this.drumMesh.dispose?.();
+    this._initDrums();
+    this.cover = buildCoverPoints(this.col, world.nav, { y: 0 });
+    this.bossInfo = null;
+  }
+
   // ---------------------------------------------------------------- decals
   _initHoles() {
     const g = new THREE.PlaneGeometry(0.11, 0.11);
@@ -173,7 +191,7 @@ export class RedGame {
         if (rand() < dt * 14) this.fx.flame(_v2.copy(rb.pos).add(_v3.set(range(-0.4, 0.4), 0.3, range(-0.8, 0.8))), 0.6);
         if (rand() < dt * 6) this.fx.smoke(_v2.copy(rb.pos).setY(rb.pos.y + 0.8), 1.2, 0.1, 5, 2.4, 0.7);
         if (rb.onGround && rb.vel.lengthSq() < 0.2 && rb.ang.lengthSq() < 0.2) { c.settle = (c.settle || 0) + dt; if (c.settle > 0.6) { c.rb = null; this._wreckBox(c); } }
-        if (rb.pos.y < DECK.street + 2) { c.rb = null; this.boom(rb.pos.clone(), 1.5, { radius: 3, dmg: 0, player: false }); }
+        if (rb.pos.y < (this.world.streetY ?? DECK.street) + 2) { c.rb = null; this.boom(rb.pos.clone(), 1.5, { radius: 3, dmg: 0, player: false }); }
       } else if (c.state === 'gone' && rand() < dt * 8) {
         this.fx.flame(_v2.copy(c.v.root.position).add(_v3.set(range(-0.6, 0.6), 0.5, range(-1, 1))), 0.6);
         if (rand() < 0.4) this.fx.smoke(_v2.copy(c.v.root.position).setY(1.4), 1.4, 0.1, 6, 2.6, 0.6);
@@ -283,7 +301,7 @@ export class RedGame {
       }
       case 'drum': this.fx.impact(P, hit.normal, 'metal'); this.addHole(P, hit.normal); this.hitDrum(hit.box.data.ref, P, hit.normal); this.hitMarker(false); break;
       case 'car': { this.fx.impact(P, hit.normal, 'metal'); this.audio.play('impact_metal', { x: P.x, y: P.y, z: P.z, volume: 0.6 }); const c = hit.box.data.ref; if (c) this.hitCar(c, P, hit.normal, 0.5); break; }
-      case 'world': this.fx.impact(P, hit.normal, hit.mat === 'concrete' ? 'ground' : 'metal'); this.addHole(P, hit.normal); this.audio.play('impact_metal', { x: P.x, y: P.y, z: P.z, volume: 0.5, pitch: hit.mat === 'concrete' ? 0.7 : 1 }); break;
+      case 'world': if (hit.box.data.pane && this.onPane) { this.onPane(hit.box.data.pane, dir); break; } this.fx.impact(P, hit.normal, hit.mat === 'concrete' ? 'ground' : 'metal'); this.addHole(P, hit.normal); this.audio.play('impact_metal', { x: P.x, y: P.y, z: P.z, volume: 0.5, pitch: hit.mat === 'concrete' ? 0.7 : 1 }); break;
       case 'target': hit.target.hit(P, dir); break;
       case 'ground': this.fx.impact(P, UP, 'ground'); break;
     }
@@ -604,6 +622,7 @@ export class RedGame {
     this.punchChainT -= rdt; this.hitStopT = Math.max(0, (this.hitStopT || 0) - rdt);
     this.world.update(dt, this.dusk);
     applyDusk(this.dusk, { sun: this.E.sun, hemi: this.E.hemi, fog: this.scene.fog, renderer: this.E.renderer });
+    this.afterLight?.();
     return dt;
   }
 

@@ -1,7 +1,13 @@
 import * as THREE from 'three';
-import '@fontsource/anton/400.css';
+import '@fontsource/anton/400.css'; // world signage only (shop signs, plates)
 import '@fontsource/oswald/500.css';
 import '@fontsource/oswald/700.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import '@fontsource/barlow-condensed/800-italic.css';
+import '@fontsource/barlow-condensed/900-italic.css';
+import '@fontsource/ibm-plex-mono/600.css';
+import '@fontsource/ibm-plex-mono/700.css';
 import { patchFog, createSky, createEnvironment, createSunFlare, createLights, updateSun, updateFogView, FOG_AWAY, SUN_DIR, heartShared, setLook } from './atmosphere.js';
 import { buildAtlas } from './particles.js';
 import { FX } from './fx.js';
@@ -29,7 +35,7 @@ document.title = 'REDLINE';
 
 async function boot() {
   const ui = CAPTURE ? null : buildStartScreen();
-  await Promise.all([document.fonts.load('400 64px Anton'), document.fonts.load('700 64px Oswald'), document.fonts.load('500 64px Oswald')]).catch(() => {});
+  await Promise.all(['400 64px Anton', '700 64px Oswald', '600 64px "Barlow Condensed"', '700 64px "Barlow Condensed"', 'italic 800 64px "Barlow Condensed"', 'italic 900 64px "Barlow Condensed"', '600 32px "IBM Plex Mono"', '700 32px "IBM Plex Mono"'].map((f) => document.fonts.load(f))).catch(() => {});
   const isQuest = /OculusBrowser|Quest/i.test(navigator.userAgent);
   const lite = isQuest || params.get('lite') === '1';
   const quality = lite ? 'quest' : 'high';
@@ -139,43 +145,48 @@ async function boot() {
 
 // ---------------- menus ----------------
 const MENU_CSS = `
-  #rl{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:18px;z-index:10;text-align:center;padding:16px;overflow:auto;
-    background:radial-gradient(ellipse at 50% 60%, rgba(200,10,10,0.22), rgba(8,2,2,0.9) 70%)}
-  #rl > :first-child{margin-top:auto} #rl > :last-child{margin-bottom:auto}
-  #rl h1{font:400 clamp(64px,13vw,180px)/0.9 Anton,Impact,sans-serif;margin:0;letter-spacing:0.04em;font-style:italic;
-    background:linear-gradient(#fff 0%,#ffd0c8 40%,#5a0a06 50%,#ff3a22 58%,#ffe6e0 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
-    filter:drop-shadow(0 0 26px rgba(255,30,10,0.75)) drop-shadow(0 4px 0 #1a0402)}
-  #rl .ecg{width:min(720px,90vw);height:70px}
-  #rl .ecg path{fill:none;stroke:#ff2a1a;stroke-width:3;filter:drop-shadow(0 0 6px #ff2a1a);stroke-dasharray:1400;stroke-dashoffset:1400;animation:ecg 1.6s linear infinite}
-  @keyframes ecg{to{stroke-dashoffset:0}}
-  #rl .lv{box-sizing:border-box;width:min(560px,92vw);text-align:left;padding:14px 20px;border-left:4px solid #ff3a22;background:linear-gradient(135deg,rgba(50,8,6,0.85),rgba(12,3,3,0.85))}
-  #rl .lv .n{font:400 15px Anton,Impact,sans-serif;letter-spacing:0.2em;color:#ff5a3a}
-  #rl .lv .t{font:400 38px/1.05 Anton,Impact,sans-serif;letter-spacing:0.04em;color:#fff1ec;margin:2px 0 4px}
-  #rl .lv .g{font:700 12px Oswald,sans-serif;letter-spacing:0.22em;color:#ffc0b0}
-  #rl .lv .b{font:500 14px/1.5 Oswald,sans-serif;color:#d9a99a;margin-top:6px}
-  #rl .row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
-  #rl button.go{font:400 22px Anton,Impact,sans-serif;letter-spacing:0.08em;padding:14px 30px;border-radius:3px;border:2px solid #ff5a3a;
-    background:linear-gradient(#ff3a22,#a00c06);color:#fff6f2;cursor:pointer;box-shadow:0 0 24px rgba(255,40,20,0.45);min-width:200px}
-  #rl button.go:disabled{opacity:0.35;cursor:default;box-shadow:none}
-  #rl button.alt{background:rgba(20,4,4,0.6)}
-  #rl button.opt{all:unset;cursor:pointer;font:700 14px Oswald,sans-serif;letter-spacing:0.18em;color:#d9a99a;padding:8px 16px;border:1px solid rgba(255,90,60,0.35);background:rgba(20,4,4,0.5)}
-  #rl small{font:500 13px Oswald,sans-serif;color:#d9a99a;letter-spacing:0.06em;max-width:680px;line-height:1.7}
-  #rl small b{color:#ffd0c0;font-weight:700}`;
-const ECG = 'M0 40 L180 40 L200 36 L215 40 L240 40 L252 10 L262 66 L272 30 L282 40 L330 40 L350 32 L372 40 L520 40 L532 12 L542 64 L552 32 L562 40 L610 40 L628 34 L650 40 L720 40';
+  #rl{--red:#ff1e2d;--ink:#0b0b0c;--paper:#f3f2ee;position:fixed;inset:0;z-index:10;overflow:auto;color:var(--paper);
+    display:grid;grid-template-rows:auto 1fr auto;font:600 13px/1.6 "IBM Plex Mono",monospace;letter-spacing:0.04em;
+    background:linear-gradient(90deg,rgba(11,11,12,0.94) 0%,rgba(11,11,12,0.8) 52%,rgba(11,11,12,0.35) 100%)}
+  #rl .bar{background:var(--ink);display:flex;justify-content:space-between;gap:16px;padding:14px clamp(16px,5vw,64px);font-weight:700;text-transform:uppercase}
+  #rl .bar i{font-style:normal;color:var(--red);animation:rec 1s steps(2) infinite} @keyframes rec{50%{opacity:0.15}}
+  #rl .mid{align-self:center;padding:8px clamp(16px,5vw,64px);max-width:860px;text-align:left}
+  #rl h1{font:italic 900 clamp(88px,19vw,250px)/0.78 "Barlow Condensed",Impact,sans-serif;margin:0 0 0 -0.03em;letter-spacing:-0.01em;color:#fff;position:relative;display:inline-block}
+  #rl h1::after{content:"";position:absolute;left:-100vw;right:-6%;top:54%;height:0.055em;background:var(--red);transform:skewY(-1.2deg);animation:line 0.5s cubic-bezier(.2,.9,.2,1) both}
+  @keyframes line{from{right:100%}}
+  #rl .lv{margin:26px 0 22px;display:grid;grid-template-columns:auto 1fr;column-gap:18px;align-items:start}
+  #rl .lv .n{grid-row:span 3;font:italic 900 92px/0.8 "Barlow Condensed",sans-serif;color:var(--ink);background:var(--paper);padding:10px 18px 14px 12px;transform:skewX(-6deg)}
+  #rl .lv .t{font:italic 900 46px/0.95 "Barlow Condensed",sans-serif;text-transform:uppercase}
+  #rl .lv .g{color:var(--red);font-weight:700;margin:5px 0 4px}
+  #rl .lv .b{font:600 17px/1.35 "Barlow Condensed",sans-serif;letter-spacing:0.02em;color:#c9c8c4;max-width:560px}
+  #rl .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  #rl button.go{all:unset;box-sizing:border-box;cursor:pointer;font:italic 900 30px/1 "Barlow Condensed",sans-serif;letter-spacing:0.03em;padding:14px 34px 15px;
+    background:var(--red);color:#fff;transform:skewX(-8deg);box-shadow:7px 7px 0 var(--ink);min-width:190px;text-align:center}
+  #rl button.go:hover:not(:disabled){background:#fff;color:var(--ink);box-shadow:7px 7px 0 var(--red)}
+  #rl button.go:disabled{opacity:0.35;cursor:default}
+  #rl button.alt{background:var(--paper);color:var(--ink)}
+  #rl button.opt{all:unset;cursor:pointer;font:700 12px "IBM Plex Mono",monospace;letter-spacing:0.08em;color:#c9c8c4;padding:8px 12px;border:1px solid rgba(255,255,255,0.3)}
+  #rl .keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:4px 40px;padding:14px clamp(16px,5vw,64px) 18px;border-top:1px solid rgba(255,255,255,0.18);color:#a9a8a4;font-size:12px;background:rgba(11,11,12,0.6)}
+  #rl .keys b{color:#fff;font-weight:700} #rl .keys em{font-style:normal;color:var(--red);font-weight:700}`;
 
 function buildStartScreen() {
   const lv = levelById(LEVEL_ID);
+  let best = 0; try { best = (JSON.parse(localStorage.getItem('redline.best') || 'null')?.rooms ?? -1) + 1; } catch { /* private mode */ }
   const d = document.createElement('div');
   d.innerHTML = `<style>${MENU_CSS}</style>
   <div id="rl">
-    <h1>REDLINE</h1>
-    <svg class="ecg" viewBox="0 0 720 70"><path d="${ECG}"/></svg>
-    <div class="lv"><div class="n">LEVEL ${lv.num}</div><div class="t">${lv.title}</div><div class="g">${lv.tagline}</div><div class="b">${lv.blurb}</div></div>
-    <div class="row"><button id="vr" class="go" disabled>LOADING…</button><button id="play" class="go alt" disabled>LOADING…</button></div>
-    <div class="row"><button id="comfort" class="opt"></button></div>
-    <small>Your heart runs the implant. <b>Under 60 BPM it shuts you down.</b> Every kill, punch, throw, near miss and explosion pushes it up. Hit 200 for OVERDRIVE.<br>
-    <b>VR:</b> grip = grab (point at a gun and grip to pull it to you), let go mid-swing = throw, trigger = fire, swing an empty fist = punch (punch a red drum to send it flying), A/X = dash, duck while running = slide, run at low cover = vault, left stick = move, right stick = turn.<br>
-    <b>Desktop:</b> mouse = aim, left / right click = right / left gun, E = grab, Q = throw, F = punch (lunges at goons, punts drums), C / Ctrl = slide, Space = dash, Shift = sprint, run at a barrier to vault. Guns never reload: empty it, throw it, take the next one.</small>
+    <div class="bar"><span><i>●</i> REC &nbsp;SUBJECT 01</span><span>${best ? 'BEST RUN: DOOR ' + String(best).padStart(2, '0') : 'NO PULSE ON FILE'}</span></div>
+    <div class="mid">
+      <h1>REDLINE</h1>
+      <div class="lv"><div class="n">${lv.num}</div><div class="t">${lv.title}</div><div class="g">${lv.tagline}</div><div class="b">${lv.blurb}</div></div>
+      <div class="row"><button id="vr" class="go" disabled>LOADING…</button><button id="play" class="go alt" disabled>LOADING…</button><button id="comfort" class="opt"></button></div>
+    </div>
+    <div class="keys">
+      <div><em>RULE 1</em> &nbsp;Under <b>60 BPM</b> your heart stops. Kills, punches, throws and near misses push it up. <b>200 = OVERDRIVE.</b></div>
+      <div><em>RULE 2</em> &nbsp;Guns never reload. Empty it, <b>throw it</b>, take the next one.</div>
+      <div><em>VR</em> &nbsp;<b>grip</b> grab / pull a gun to you · <b>trigger</b> fire · let go mid-swing to <b>throw</b> · swing a fist to <b>punch</b> · <b>A/X</b> dash · duck while running to <b>slide</b> · run at an edge to <b>leap</b></div>
+      <div><em>DESKTOP</em> &nbsp;<b>LMB/RMB</b> right / left gun · <b>E</b> grab · <b>Q</b> throw · <b>F</b> punch · <b>C</b> slide · <b>Space</b> dash · <b>Shift</b> sprint · run at an edge to <b>leap</b></div>
+    </div>
   </div>`;
   document.body.appendChild(d);
   const cb = d.querySelector('#comfort');
@@ -185,8 +196,8 @@ function buildStartScreen() {
     ready(go) {
       const vrB = d.querySelector('#vr'), pB = d.querySelector('#play');
       pB.disabled = false; pB.textContent = 'PLAY ON DESKTOP'; pB.onclick = () => go(false);
-      if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then((ok) => { vrB.disabled = !ok; vrB.textContent = ok ? 'ENTER VR' : 'VR NOT AVAILABLE'; if (ok) vrB.onclick = () => go(true); }).catch(() => { vrB.textContent = 'VR NOT AVAILABLE'; });
-      else vrB.textContent = 'VR NOT AVAILABLE';
+      if (navigator.xr) navigator.xr.isSessionSupported('immersive-vr').then((ok) => { vrB.disabled = !ok; vrB.textContent = ok ? 'ENTER VR' : 'NO HEADSET'; if (ok) vrB.onclick = () => go(true); }).catch(() => { vrB.textContent = 'NO HEADSET'; });
+      else vrB.textContent = 'NO HEADSET';
     },
     remove() { d.remove(); },
   };
@@ -197,7 +208,7 @@ function showEndScreen(renderer, hud, L) {
   const s = renderer.xr.getSession?.(); if (s) s.end().catch(() => {});
   document.exitPointerLock?.();
   const d = document.createElement('div');
-  d.innerHTML = `<style>${MENU_CSS} #rl{background:radial-gradient(ellipse at 50% 60%, rgba(200,10,10,0.12), rgba(8,2,2,0.6) 72%)}</style>
+  d.innerHTML = `<style>${MENU_CSS} #rl{background:rgba(11,11,12,0.6);place-items:center;grid-template-rows:1fr}</style>
   <div id="rl"><div class="row"><button class="go" id="again">${L.dead ? 'TRY AGAIN' : 'PLAY AGAIN'}</button>${L.dead && L.checkpoint ? `<button class="go alt" id="cp">FROM CHECKPOINT</button>` : ''}</div></div>`;
   document.body.appendChild(d);
   d.querySelector('#again').onclick = () => { const u = new URL(location.href); u.searchParams.delete('beat'); location.href = u.toString(); };

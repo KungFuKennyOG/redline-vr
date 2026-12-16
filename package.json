@@ -13,6 +13,8 @@
   "license": "ISC",
   "dependencies": {
     "@fontsource/anton": "^5.1.0",
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/ibm-plex-mono": "^5.3.2",
     "@fontsource/oswald": "^5.1.0",
     "three": "^0.170.0"
   },
