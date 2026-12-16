@@ -30,10 +30,11 @@ Kills, punches, throws, near misses, explosions, adrenaline shots and sprinting 
 
 ## Controls
 - **VR**: grip = grab (point at a gun and grip to pull it to you; grab a goon by the collar), let go mid-swing = throw,
-  trigger = fire, swing an empty fist = punch, A/X = dash, left stick = move, right stick = snap turn,
+  trigger = fire, swing an empty fist = punch, A/X = dash,
+  duck while running = slide, run at low cover = vault, left stick = move, right stick = snap turn,
   right stick click = comfort vignette. Bring a syringe to your chest to inject.
-- **Desktop**: mouse = aim, left / right click = right / left hand fire, E = grab, Q = throw, F = punch,
-  Space = dash, Shift = sprint.
+- **Desktop**: mouse = aim, left / right click = right / left hand fire, E = grab, Q = throw, F = punch (lunges at a goon in reach),
+  C / Ctrl = slide, Space = dash, Shift = sprint, run at a barrier or bonnet = vault.
 - Guns never reload. Empty it, throw it at someone, take the next one.
 
 ## Run

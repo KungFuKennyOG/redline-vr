@@ -9,6 +9,7 @@ import { Soldier, buildCoverPoints } from './ai.js';
 import { Heart, BAND } from './heart.js';
 import { Pickups, GUN } from './pickups.js';
 import { DECK } from './arena.js';
+import { Gore } from './gore.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
@@ -48,6 +49,8 @@ export class RedGame {
     this.fx.setGround((x, z) => world.fastGround(x, z));
     Ragdoll.world = this.col;
     this.pickups = new Pickups(this);
+    this.gore = new Gore(this);
+    this.punchChain = 0; this.punchChainT = 0;
     this._initHoles();
     this._initDrums();
     this.cover = buildCoverPoints(this.col, world.nav, { y: 0 });
@@ -119,7 +122,8 @@ export class RedGame {
       f.rb.floorY = this.world.fastGround(f.rb.pos.x, f.rb.pos.z);
       f.rb.step(dt, 0); f.mesh.position.copy(f.rb.pos); f.mesh.quaternion.copy(f.rb.quat); f.life -= dt; f.age += dt;
       this.fx.trailEmit(f, f.rb.pos, 0.35, (q) => { this.fx.flame(q, 0.55); if (rand() < 0.5) this.fx.smoke(q, 0.8, 0.14, 2.4, 0.6, 0.7); }, 0);
-      const hit = this.col.collidePoint(_v.copy(f.rb.pos), 0.45, _hitOut).hit;
+      let hit = f.age > (f.kicked ? 0.3 : 0) && this.col.collidePoint(_v.copy(f.rb.pos), 0.45, _hitOut).hit;
+      if (f.kicked) for (const s of this.soldiers) if (s.alive && s.pos.distanceToSquared(_v.set(f.rb.pos.x, s.pos.y, f.rb.pos.z)) < 1.2 && Math.abs(f.rb.pos.y - s.pos.y - 1) < 1.2) hit = true;
       if ((f.rb.onGround && f.age > 0.4) || hit || f.life <= 0) { f.dead = true; this.scene.remove(f.mesh); if (f.boom) this.boom(f.rb.pos.clone().setY(Math.max(f.rb.pos.y, f.rb.floorY + 0.5)), 0.8, { radius: 5, dmg: 40 }); }
     }
     this.flyers = this.flyers.filter(f => !f.dead);
@@ -202,7 +206,7 @@ export class RedGame {
   }
 
   // ---------------------------------------------------------------- soldiers
-  spawnSoldier(o) { const s = new Soldier(this, o); s.gunType = o.gunType || 'rifle'; s.medic = !!o.medic; this.soldiers.push(s); return s; }
+  spawnSoldier(o) { const s = new Soldier(this, o); s.gunType = o.gunType || (chance(0.5) ? 'uzi' : 'pistol'); s.medic = !!o.medic; this.soldiers.push(s); return s; }
   enemiesAlive(f) { return this.soldiers.filter(s => s.alive && (!f || f(s))).length; }
   _gunDrop(s) {
     // the rifle in the corpse's hands vanishes; a real one (grabbable, 20-30 rounds) tumbles out
@@ -212,26 +216,28 @@ export class RedGame {
     const pos = _v2.clone().lerp(_v, 0.5);
     const vel = new THREE.Vector3(range(-1.5, 1.5), range(1.5, 3), range(-1.5, 1.5)).add(_v3.copy(s.vel).multiplyScalar(0.6));
     gm.bones[19].getWorldQuaternion(_q);
-    this.pickups.spawn({ type: s.gunType, pos, vel, ammo: s.gunType === 'rifle' ? Math.floor(range(20, 31)) : 3, quat: _q.clone() });
+    this.pickups.spawn({ type: s.gunType, pos, vel, ammo: s.gunType === 'uzi' ? Math.floor(range(20, 33)) : s.gunType === 'pistol' ? Math.floor(range(9, 16)) : 3, quat: _q.clone() });
     if (s.medic || chance(this.syringeChance ?? 0.18)) this.pickups.spawn({ type: 'syringe', pos: pos.clone().setY(pos.y + 0.2), vel: new THREE.Vector3(range(-1, 1), 2.5, range(-1, 1)) });
   }
   killSoldier(s, dir, power = 1, how = 'shot', label = null) {
     if (!s.alive) return null;
     this.kills++;
     if (how === 'head') this.headshots++;
-    if (how === 'punch' || how === 'grab') this.melee++;
+    if (how === 'punch' || how === 'grab' || how === 'slide') this.melee++;
     if (how === 'throw' || how === 'body') this.throwKills++;
     this.audio.play('kill_confirm', {});
     s.gm.chestCenter.getWorldPosition(_v); const P = _v.clone();
-    const pts = { shot: 100, head: 150, punch: 250, grab: 200, throw: 300, body: 300, boom: 120 }[how] ?? 100;
-    const bpm = { shot: 14, head: 20, punch: 28, grab: 22, throw: 30, body: 30, boom: 12 }[how] ?? 14;
-    const lab = label || { head: 'HEADSHOT', punch: pick(['KNOCKOUT', 'LIGHTS OUT', 'FACE PLANT']), throw: pick(['RETURN TO SENDER', 'CATCH!', 'GUN TOSS']), body: 'BOWLING' }[how] || null;
+    const pts = { shot: 100, head: 150, punch: 250, grab: 200, throw: 300, body: 300, boom: 120, kick: 250, slide: 250 }[how] ?? 100;
+    const bpm = { shot: 14, head: 20, punch: 28, grab: 22, throw: 30, body: 30, boom: 12, kick: 26, slide: 24 }[how] ?? 14;
+    const lab = label || { head: pick(['HEADSHOT', 'HEADSHOT', 'NO HEAD', 'POP']), slide: pick(['SLIDE TACKLE', 'LEG SWEEP', 'TAKEDOWN']), punch: pick(['KNOCKOUT', 'LIGHTS OUT', 'FACE PLANT']), throw: pick(['RETURN TO SENDER', 'CATCH!', 'GUN TOSS']), body: 'BOWLING' }[how] || null;
     this.addScore(pts, lab, P.clone().setY(P.y + 1.1), how === 'shot' ? 'small' : 'big');
     this.heart.add(bpm, lab || 'KILL');
     this._gunDrop(s);
     const rd = s.die(dir, power, this.scene);
     const r = { rd, thud: 0, s, fell: false };
     this.ragdolls.push(r);
+    this.gore.bleed(rd);
+    if (how === 'boom' && label) this.gore.gib(s.pos, 1);
     this.events.push({ type: 'kill', s, how });
     if (this.ragdolls.length > 24) { const old = this.ragdolls.find(x => !x.held); if (old) { old.rd.dispose(); this.ragdolls.splice(this.ragdolls.indexOf(old), 1); } }
     return r;
@@ -269,9 +275,10 @@ export class RedGame {
       case 'head': case 'body': case 'leg': {
         const s = hit.s;
         this.fx.impact(P, _v.copy(dir).negate(), 'body');
+        this.gore.spray(P, dir, hit.kind === 'head' ? 1.3 : hit.kind === 'leg' ? 0.5 : 0.8);
         this.audio.play('impact_flesh', { x: P.x, y: P.y, z: P.z, volume: 0.8 });
         this.hitMarker(hit.kind === 'head');
-        if (s.hit(dir, hit.kind, dmg * red)) this.killSoldier(s, dir, hit.kind === 'head' ? 1.3 : 1, hit.kind === 'head' ? 'head' : 'shot');
+        if (s.hit(dir, hit.kind, dmg * red)) { this.killSoldier(s, dir, hit.kind === 'head' ? 1.3 : 1, hit.kind === 'head' ? 'head' : 'shot'); if (hit.kind === 'head') this.gore.popHead(s, dir); }
         break;
       }
       case 'drum': this.fx.impact(P, hit.normal, 'metal'); this.addHole(P, hit.normal); this.hitDrum(hit.box.data.ref, P, hit.normal); this.hitMarker(false); break;
@@ -303,20 +310,77 @@ export class RedGame {
       if (hd > 0.27 && cd > 0.38) continue;
       const dir = vel.clone().normalize();
       this.fx.impact(P, dir.clone().negate(), 'body');
+      this.gore.spray(hd < 0.27 ? head : chest, dir, 0.6);
       this.audio.play('punch', { x: P.x, y: P.y, z: P.z, volume: Math.min(1, 0.5 + sp / 8) });
+      // combos: punches landed within a second of each other hit harder and say so
+      this.punchChain = this.punchChainT > 0 ? this.punchChain + 1 : 1; this.punchChainT = 1.1;
+      const chainK = 1 + Math.min(4, this.punchChain - 1) * 0.35;
+      if (this.punchChain >= 2) this.callout(this.punchChain === 2 ? 'ONE-TWO' : `COMBO x${this.punchChain}`, head.clone().setY(head.y + 0.5), 'small');
       this.hud.hitMarker(true);
       this.heart.add(6, null);
       this.hurtShake = 0.25;
       const red = this.heart.bpm >= BAND.RED ? 1.4 : 1, over = this.heart.overdrive ? 3 : 1;
-      const dmg = (hd < 0.27 ? 2.2 : 1.4) * clamp(sp / 4, 0.7, 1.8) * red * over;
+      const dmg = (hd < 0.27 ? 2.2 : 1.4) * clamp(sp / 4, 0.7, 1.8) * red * over * chainK;
       s.hp -= dmg;
-      if (s.hp <= 0) this.killSoldier(s, dir.add(_v.set(0, 0.35, 0)).normalize(), clamp(sp / 3, 1.2, 3.5) * (this.heart.overdrive ? 1.8 : 1), 'punch');
+      if (s.hp <= 0) { const r = this.killSoldier(s, dir.clone().add(_v.set(0, 0.35, 0)).normalize(), clamp(sp / 3, 1.2, 3.5) * (this.heart.overdrive ? 1.8 : 1) * Math.min(1.6, chainK), 'punch'); if (r && (this.heart.overdrive || this.punchChain >= 3)) { r.thrown = true; if (hd < 0.27) this.gore.popHead(s, dir); } }
       else { s.gm.hit(dir); s.stunT = 0.9; if (s.state === 'peek') s.state = 'cover'; }
       hand?.haptic?.(1, 60);
-      this.slowmo(0.25, 0.4);
+      this.hitStop(0.07 + Math.min(0.08, this.punchChain * 0.02));
       return true;
     }
     return false;
+  }
+  // freeze-frame on a big hit (real time keeps running: the world stops for a few frames)
+  hitStop(t) { this.hitStopT = Math.max(this.hitStopT || 0, t); }
+  // a heavy hit that isn't on a goon: a punch into a fuel drum sends it flying as a bomb, bodies and guns
+  // on the floor go skidding, cars rock. (fist = where the punch lands, fwd = its direction)
+  punchProps(fist, fwd, reach = 1.6, soldiers = false) {
+    const hip = _v3.copy(fist).setY(Math.max(fist.y - 0.5, this.world.fastGround(fist.x, fist.z) + 0.4));
+    let n = 0;
+    if (soldiers) for (const s of this.soldiers) {
+      if (!s.alive) continue;
+      const chest = s.gm.chestCenter.getWorldPosition(new THREE.Vector3());
+      const off = _v.subVectors(chest, hip).setY(0); const d = off.length();
+      if (d > reach || d < 1e-3 || off.divideScalar(d).dot(fwd) < 0.55 || Math.abs(chest.y - hip.y) > 1.3) continue;
+      const dir = fwd.clone().add(_v2.set(0, 0.35, 0)).normalize();
+      this.gore.spray(chest, fwd, 0.9);
+      this.fx.impact(chest, fwd.clone().negate(), 'body');
+      const r = this.killSoldier(s, dir, this.heart.overdrive ? 7 : 5, 'punch');
+      if (r) r.thrown = true;
+      n++;
+    }
+    for (const d of this.drums) {
+      if (d.state === 'gone') continue;
+      const off = _v.subVectors(d.pos, hip).setY(0), dd = off.length();
+      if (dd > reach || off.divideScalar(dd).dot(fwd) < 0.45) continue;
+      d.state = 'gone'; this._drumsDirty = true; if (d.box) this.col.remove(d.box);
+      const mesh = new THREE.Mesh(this.drumGeo, this.drumMat); mesh.castShadow = true; this.scene.add(mesh);
+      const rb = new RigidBox(0.29, 0.44, 0.29, 1);
+      rb.pos.copy(d.pos).setY(d.pos.y + 0.5); rb.vel.copy(fwd).multiplyScalar(17).add(_v2.set(0, 3.5, 0)); rb.ang.set(range(-6, 6), range(-3, 3), range(-6, 6)); rb.restitution = 0.3;
+      this.flyers.push({ mesh, rb, life: 3, age: 0, boom: true, kicked: true });
+      this.audio.play('barrel_hit', { x: d.pos.x, y: d.pos.y, z: d.pos.z, volume: 1, pitch: 0.7 });
+      this.callout('SPECIAL DELIVERY', d.pos.clone().setY(d.pos.y + 1.8), 'small');
+      n++; break;
+    }
+    for (const r of this.ragdolls) {
+      const rd = r.rd; if (rd.disposed || r.held) continue;
+      const off = _v.subVectors(rd.position, hip).setY(0), dd = off.length();
+      if (dd > reach || off.divideScalar(dd).dot(fwd) < 0.4) continue;
+      rd.asleep = false; rd.still = 0; for (let i = 0; i < rd.np; i++) { const j = i * 3; rd.v[j] += fwd.x * 9; rd.v[j + 1] += 3.5; rd.v[j + 2] += fwd.z * 9; }
+      r.thrown = true; n++;
+    }
+    for (const p of this.pickups.list) {
+      if (p.state === 'pull') continue;
+      const off = _v.subVectors(p.rb.pos, hip).setY(0), dd = off.length();
+      if (dd > reach || off.divideScalar(dd).dot(fwd) < 0.4) continue;
+      p.state = 'air'; p.rest = 0; p.thrown = true; p.hitSet = new Set(); p.rb.vel.copy(fwd).multiplyScalar(12).add(_v2.set(0, 2.5, 0));
+    }
+    for (const c of this.world.cars) {
+      if (c.state === 'gone') continue;
+      const cp = c.v.root.position; if (_v.subVectors(cp, hip).setY(0).length() < reach + 0.6) { this.hitCar(c, hip.clone().addScaledVector(fwd, 0.8), fwd.clone().negate(), 0.6); n++; break; }
+    }
+    if (n) { this.audio.play('punch', { x: hip.x, y: hip.y, z: hip.z, volume: 1, pitch: 0.8 }); this.audio.play('stomp', { x: hip.x, y: hip.y, z: hip.z, volume: 0.7 }); this.hitStop(0.09); this.hud.hitMarker(true); this.heart.add(5, null); this.hurtShake = 0.5; this.haptic(1, 90); }
+    return n;
   }
   // a hand closing at P: grab a live goon by the collar (he's done), or a body, to throw
   grabBody(P) {
@@ -517,6 +581,7 @@ export class RedGame {
     let targetTS = this.slowT > 0 ? this.slowScale : 1;
     if (this.heart.overdrive) targetTS = Math.min(targetTS, 0.32);
     if (this.heart.dead) targetTS = 0.25;
+    if (this.hitStopT > 0) { this.timeScale = 0.04; targetTS = 0.04; }
     this.timeScale = damp(this.timeScale, targetTS, this.slowT > 0 || this.heart.overdrive ? 14 : 4, rdt);
     this.audio.setTimeScale(this.timeScale);
     this.audio.setTempo?.(clamp(this.heart.shown / 128, 0.75, 1.45));
@@ -535,6 +600,8 @@ export class RedGame {
     this.pickups.update(dt, this.grabTarget);
     this.setpieces?.update(dt);
     this._updateBodies(dt);
+    this.gore.update(dt);
+    this.punchChainT -= rdt; this.hitStopT = Math.max(0, (this.hitStopT || 0) - rdt);
     this.world.update(dt, this.dusk);
     applyDusk(this.dusk, { sun: this.E.sun, hemi: this.E.hemi, fog: this.scene.fog, renderer: this.E.renderer });
     return dt;

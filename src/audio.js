@@ -181,6 +181,8 @@ const SFX = {
   impact_metal: { n: 6, gain: 0.5, verb: 0.08, max: 8, vary: 0.08, roll: 0.9 },
   impact_glass: { n: 3, gain: 0.45, verb: 0.12, max: 4, vary: 0.06, roll: 0.9 },
   impact_flesh: { n: 3, gain: 0.55, verb: 0.05, max: 4, vary: 0.08, roll: 0.9 },
+  splat: { n: 3, gain: 0.7, verb: 0.08, max: 3, vary: 0.08, roll: 0.9 },
+  stomp: { n: 3, gain: 1.0, verb: 0.1, max: 3, vary: 0.06, roll: 0.9 },
   whiz: { n: 3, gain: 0.55, verb: 0.04, max: 4, vary: 0.1, roll: 1.4, hrtf: true },
   casing: { n: 4, gain: 0.3, verb: 0.02, max: 6, vary: 0.08, roll: 1.2 },
   reload: { n: 1, gain: 0.5, verb: 0.04, max: 2, vary: 0.01, twoD: true },
@@ -741,6 +743,21 @@ const BAKES = {
     b.nz(b.o, { type: 'bandpass', f: 6500, Q: 1.5, peak: 0.35, a: 0.003, tau: 0.08 });
     for (let k = 0; k < 16; k++) b.tn(b.o, { t: b.r(0.005, 0.5) * (k < 6 ? 0.2 : 1), f: b.r(3000, 9500), peak: b.r(0.05, 0.22), a: 0.0003, tau: b.r(0.01, 0.045) });
   } },
+  splat: { dur: 0.6, fn(b) {
+    // wet crunch: a dull thump, a bone crack, then a spattering tail
+    b.tn(b.o, { f: b.r(90, 120), f1: 45, fd: 0.08, peak: 0.9, a: 0.001, tau: 0.06 });
+    b.nz(b.o, { type: 'bandpass', f: b.r(2200, 3200), Q: 3, peak: 0.6, a: 0.0002, tau: 0.006 });
+    b.nz(b.o, { kind: 'pink', type: 'lowpass', f: b.r(900, 1300), peak: 0.9, a: 0.002, tau: 0.05 });
+    for (let k = 0; k < 6; k++) b.nz(b.o, { t: 0.04 + k * b.r(0.025, 0.06), kind: 'pink', type: 'bandpass', f: b.r(700, 1800), Q: 1.5, peak: 0.35 / (1 + k * 0.4), a: 0.001, tau: 0.015 });
+  } },
+  stomp: { dur: 0.6, fn(b) {
+    // a boot into a body: heavy sub thud + leather slap
+    const bus = b.g(1); b.ch(bus, b.sh(2.2), b.o);
+    b.tn(bus, { f: b.r(75, 95), f1: 38, fd: 0.1, peak: 1.2, a: 0.001, tau: 0.09 });
+    b.nz(bus, { kind: 'brown', type: 'lowpass', f: b.r(500, 800), peak: 1.3, a: 0.001, tau: 0.06 });
+    b.nz(bus, { type: 'highpass', f: 3000, peak: 0.55, a: 0.0002, tau: 0.004 });
+    b.nz(bus, { kind: 'pink', type: 'bandpass', f: b.r(1200, 1800), Q: 1, peak: 0.6, a: 0.0005, tau: 0.02 });
+  } },
   impact_flesh: { dur: 0.35, fn(b) {
     b.nz(b.o, { kind: 'pink', type: 'lowpass', f: b.r(550, 800), peak: 1, a: 0.001, tau: 0.03 });
     b.tn(b.o, { f: b.r(110, 140), f1: 65, fd: 0.06, peak: 0.8, a: 0.001, tau: 0.05 });
@@ -1158,7 +1175,7 @@ function bakeHit(b, o, big = 1) {
   b.nz(o, { type: 'highpass', f: 4500, peak: 0.25, a: 0.002, tau: 0.7 });
 }
 const MUSIC_BAKES = {
-  kick: { dur: 0.6, fn(b) { const th = b.g(1); b.ch(th, b.sh(2), b.o); b.tn(th, { f: 160, f1: 55, fd: 0.06, peak: 1, a: 0.001, tau: 0.18 }); b.nz(b.o, { type: 'highpass', f: 3000, peak: 0.4, a: 0.0003, tau: 0.004 }); } },
+  boot: { dur: 0.6, fn(b) { const th = b.g(1); b.ch(th, b.sh(2), b.o); b.tn(th, { f: 160, f1: 55, fd: 0.06, peak: 1, a: 0.001, tau: 0.18 }); b.nz(b.o, { type: 'highpass', f: 3000, peak: 0.4, a: 0.0003, tau: 0.004 }); } },
   snare: { dur: 0.5, fn(b) { b.nz(b.o, { type: 'bandpass', f: 2000, Q: 0.7, peak: 1, a: 0.0005, tau: 0.09 }); b.nz(b.o, { type: 'highpass', f: 5000, peak: 0.5, a: 0.0005, tau: 0.05 }); b.tn(b.o, { type: 'triangle', f: 196, f1: 174.6, fd: 0.05, peak: 0.8, a: 0.0005, tau: 0.06 }); } },
   taikoLo: { dur: 1.4, fn(b) { const th = b.g(1); b.ch(th, b.sh(1.5), b.o); b.tn(th, { f: 130, f1: 73.4, fd: 0.08, peak: 1, a: 0.002, tau: 0.35 }); b.tn(th, { f: 260, f1: 146.8, fd: 0.08, peak: 0.25, a: 0.002, tau: 0.1 }); b.nz(th, { kind: 'pink', type: 'lowpass', f: 900, peak: 0.6, a: 0.001, tau: 0.03 }); } },
   taikoHi: { dur: 0.8, fn(b) { b.tn(b.o, { f: 200, f1: 110, fd: 0.06, peak: 1, a: 0.001, tau: 0.2 }); b.nz(b.o, { kind: 'pink', type: 'lowpass', f: 1500, peak: 0.6, a: 0.001, tau: 0.025 }); } },

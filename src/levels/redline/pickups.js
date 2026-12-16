@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildRifle, buildLauncher } from '../../weapons.js';
+import { buildPistol, buildUzi, buildLauncher } from '../../weapons.js';
 import { RigidBox } from '../../physics.js';
 import { CELL } from '../../particles.js';
 import { range, rand, clamp } from '../../rng.js';
@@ -10,10 +10,12 @@ import { range, rand, clamp } from '../../rng.js';
 //  deck + the collision world. Guns you throw are weapons too (see game.thrownHit).
 // =====================================================================================
 export const GUN = {
-  rifle: { mag: 30, rpm: 690, auto: true, dmg: 1, spread: 0.006, half: [0.03, 0.08, 0.36], label: 'RIFLE' },
+  pistol: { mag: 15, rpm: 420, auto: false, dmg: 1.6, spread: 0.004, half: [0.016, 0.07, 0.1], label: 'PISTOL' },
+  uzi: { mag: 32, rpm: 950, auto: true, dmg: 0.85, spread: 0.011, half: [0.02, 0.09, 0.14], label: 'UZI' },
   launcher: { mag: 4, rpm: 110, auto: false, dmg: 0, spread: 0, half: [0.05, 0.1, 0.3], label: 'LAUNCHER' },
 };
-const POOL = { rifle: 14, launcher: 4 };
+const POOL = { pistol: 10, uzi: 10, launcher: 4 };
+const BUILD = { pistol: buildPistol, uzi: buildUzi, launcher: buildLauncher };
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _hit = { hit: false, nx: 0, ny: 0, nz: 0 };
 
 function syringeModel() {
@@ -32,27 +34,35 @@ function syringeModel() {
   return g;
 }
 
+let _glowTex = null;
+function glowTexture() {
+  if (_glowTex) return _glowTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+  return (_glowTex = new THREE.CanvasTexture(c));
+}
 export class Pickups {
   constructor(game) {
     this.g = game; this.scene = game.scene;
     this.list = [];
-    this.free = { rifle: [], launcher: [] };
-    for (const type of ['rifle', 'launcher']) for (let i = 0; i < POOL[type]; i++) {
-      const m = type === 'rifle' ? buildRifle({ noHand: true }) : buildLauncher({ noHand: true });
+    this.free = { pistol: [], uzi: [], launcher: [] };
+    for (const type of Object.keys(POOL)) for (let i = 0; i < POOL[type]; i++) {
+      const m = BUILD[type]({ noHand: true });
       m.setMode?.('vr');
       m.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
       if (m.hud) m.hud.visible = false;
       this.free[type].push(m);
     }
     // grab highlight: a soft additive glow sprite the hand's target gets
-    this.glowMat = new THREE.SpriteMaterial({ color: 0xffb070, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: game.E.atlas?.glowTex || null });
+    this.glowMat = new THREE.SpriteMaterial({ color: 0xffb070, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, map: game.E.atlas?.glowTex || glowTexture() });
     this.glow = new THREE.Sprite(this.glowMat); this.glow.scale.setScalar(0.5); this.glow.renderOrder = 6; this.scene.add(this.glow);
     this.syrFree = [];
     for (let i = 0; i < 6; i++) this.syrFree.push(syringeModel());
   }
-  warm(group) { for (const t of ['rifle', 'launcher']) group.add(this.free[t][0].group.clone()); group.add(syringeModel()); }
+  warm(group) { for (const t of Object.keys(POOL)) group.add(this.free[t][0].group.clone()); group.add(syringeModel()); }
 
-  // spawn: { type: 'rifle' | 'launcher' | 'syringe', pos, vel, ammo, quat }
+  // spawn: { type: 'pistol' | 'uzi' | 'launcher' | 'syringe', pos, vel, ammo, quat }
   spawn(o) {
     let model;
     if (o.type === 'syringe') { model = this.syrFree.pop(); if (!model) return null; }

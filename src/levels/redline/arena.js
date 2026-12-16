@@ -403,7 +403,7 @@ export class Arena {
     const H = 96, W = 40, D = 34, cx = -72, cz = -4;
     const g = box(W, H, D); g.translate(cx, street + H / 2, cz);
     const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 3);
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.5, roughness: 0.55, metalness: 0.1 }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: fac.map, emissiveMap: fac.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.55, metalness: 0.1 }));
     m.castShadow = false; m.receiveShadow = true; this.root.add(m);
     // rooftop helipad + red cross sign facing the deck
     const pad = new THREE.Mesh(new THREE.CylinderGeometry(9, 9, 0.6, 32), new THREE.MeshStandardMaterial({ color: 0x5a5d60, roughness: 0.8 }));
@@ -424,7 +424,7 @@ export class Arena {
     const r = makeRng(404);
     const sets = [0, 1, 2, 3].map(i => {
       const f = facadeTextures2(220 + i * 37, 16, 10);
-      return { mat: new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.45, roughness: 0.6, metalness: 0.05 }), list: [] };
+      return { mat: new THREE.MeshStandardMaterial({ map: f.map, emissiveMap: f.emissiveMap, emissive: 0xffffff, emissiveIntensity: 0.06, roughness: 0.6, metalness: 0.05 }), list: [] };
     });
     // a ring of blocks: dense near the deck, taller further out; leave the sightline into the sunset (north-west) open-ish
     for (let i = 0; i < 160; i++) {

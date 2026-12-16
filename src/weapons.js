@@ -1448,3 +1448,135 @@ export class Gun {
     return true;
   }
 }
+
+// =====================================================================================
+// HANDGUNS (REDLINE): a polymer-frame 9 mm pistol and a stubby open-bolt machine pistol (Uzi
+// pattern). Same grip frame, trigger group and gloved hand as the rifle, so the hands line up;
+// one per hand, no support hand. Slide / bolt cycle per shot and lock back when empty; a small
+// counter on the back of each gun faces your eye.
+// =====================================================================================
+function handgunCommon(k, boneDefs, B0, opts, rearZ, topY) {
+  const hr = opts.noHand ? { sleevePivot: v3(0, 0.03, 0.2) } : addHand(k, gripFrame(false), { sleeveBone: boneDefs.length, tag: 'hand', bone: B0.root, fingerBone: B0.finger, ax: 0.0155, az: 0.024, fingers: [0.008, -0.0135, -0.034], index: IDX_LOCAL.map((p) => p.toArray()), thumb: 'grip', wristDir: v3(0.16, -0.42, 1).normalize() });
+  boneDefs.push({ name: 'sleeve', pos: hr.sleevePivot.toArray(), parent: 0 });
+  const { mesh, B, tris } = rig(k, boneDefs);
+  const group = new THREE.Group(); group.add(mesh);
+  const hud = makeHud();
+  let hudMesh = null;
+  if (hud) {
+    const cnt = quad(0.024, 0.012, 0.5, 0.5, 1, 1); cnt.rotateX(-0.55); cnt.translate(0, topY - 0.004, rearZ + 0.0015);
+    hudMesh = new THREE.Mesh(cnt, hud.mat); hudMesh.renderOrder = 3; group.add(hudMesh);
+  }
+  return { mesh, B, tris, group, hud, hudMesh };
+}
+function handgunAnimate(B, st, hud, travel, cyc) {
+  return (s) => {
+    const dt = s.dt || 0.016;
+    const want = s.trigger || s.sinceShot < 0.05 ? 1 : 0;
+    st.trig += (want - st.trig) * Math.min(1, dt * 30);
+    B.trigger.rotation.x = -0.3 * st.trig;
+    B.finger.rotation.y = 0.22 * st.trig;
+    const ct = s.sinceShot / cyc;
+    let sl = ct < 1 ? (ct < 0.35 ? ct / 0.35 : 1 - (ct - 0.35) / 0.65) : 0;
+    if (s.ammo === 0) sl = 1; // locked back: you're empty, throw it
+    B.slide.position.z = B.slide.userData.rest.z + sl * travel;
+    if (hud && st.shown !== s.ammo) { st.shown = s.ammo; hud.draw(s.ammo, s.mag, false); }
+  };
+}
+export function buildPistol(opts = {}) {
+  const k = new Kit();
+  const PB = { root: 0, slide: 1, trigger: 2, finger: 3, mag: 4 };
+  const idxPivot = IDX_LOCAL[1].clone().applyMatrix4(gripFrame(false));
+  const boneDefs = [
+    { name: 'root', pos: [0, 0, 0] },
+    { name: 'slide', pos: [0, BY, 0], parent: 0 },
+    { name: 'trigger', pos: [0, 0.05, -0.0525], parent: 0 },
+    { name: 'finger', pos: idxPivot.toArray(), parent: 0 },
+    { name: 'mag', pos: [0, 0, 0.01], parent: 0 },
+  ];
+  const SL = { cls: C.PARK, col: COL.park, bone: PB.slide, wear: 1.2 };
+  // slide: squared-off with a chamfered top, serrations at the rear, ejection port
+  const slOut = rp([[-0.048, 0.058, 0.002], [-0.048, 0.087, 0.004], [-0.044, 0.091, 0.003], [0.13, 0.091, 0.004], [0.133, 0.086, 0.003], [0.133, 0.058, 0.002]]);
+  k.add(side(ext(slOut, 0.024, { bev: 0.0026, seg: 2 })), SL);
+  for (let i = 0; i < 7; i++) k.add(at(rbox(0.0252, 0.022, 0.0018, 0.0006), 0, 0.073, 0.036 - i * 0.0042), { ...SL, col: COL.ano });
+  k.add(at(rbox(0.0042, 0.012, 0.034, 0.001), 0.0105, 0.082, -0.03), { cls: C.STEEL, col: COL.steel, bone: PB.slide, wear: 0.4 });
+  // sights
+  k.add(at(rbox(0.016, 0.006, 0.008, 0.0015), 0, 0.094, 0.04), SL);
+  k.add(at(rbox(0.005, 0.006, 0.006, 0.0015), 0, 0.094, -0.125), SL);
+  k.add(cylAB(v3(0, 0.0965, -0.1235), v3(0, 0.0965, -0.1255), 0.0017, 0.0017, 8), { cls: C.PAINT, col: COL.white, bone: PB.slide });
+  // barrel crown + bore
+  k.add(cylAB(v3(0, BY, -0.128), v3(0, BY, -0.134), 0.0072, 0.0072, 14), { cls: C.STEEL, col: COL.steel, bone: PB.slide });
+  k.add(cylAB(v3(0, BY, -0.1338), v3(0, BY, -0.1342), 0.0046, 0.0046, 12), { cls: C.POLY, col: [0.002, 0.002, 0.002] });
+  // polymer frame: dust cover with an accessory rail, flows into the grip
+  const frOut = rp([[-0.03, 0.04, 0.002], [-0.03, 0.058, 0.0], [0.128, 0.058, 0.0], [0.128, 0.046, 0.004], [0.11, 0.04, 0.003]]);
+  k.add(side(ext(frOut, 0.022, { bev: 0.0022, seg: 2 })), { cls: C.POLY, col: COL.poly, wear: 0.7 });
+  for (let i = 0; i < 3; i++) k.add(at(rbox(0.024, 0.003, 0.004, 0.0008), 0, 0.0405, -0.088 - i * 0.009), { cls: C.POLY, col: COL.poly });
+  addGrip(k, false);
+  addTriggerGuard(k, PB.trigger);
+  // magazine baseplate peeking out of the grip
+  const mb = rbox(0.032, 0.008, 0.06, 0.003); apply(mb, new THREE.Matrix4().makeTranslation(0, -0.066, 0.0).premultiply(gripFrame(false)));
+  k.add(mb, { cls: C.POLY, col: COL.poly, bone: PB.mag });
+  k.box(v3(0, 0.058, -0.04), v3(0.012, 0.004, 0.09), 0.5, 0.012, 'gun', ['gun']);
+  const { mesh, B, tris, group, hud, hudMesh } = handgunCommon(k, boneDefs, PB, opts, 0.048, 0.091);
+  group.name = 'pistol';
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, BY, -0.14); group.add(muzzle);
+  const port = new THREE.Object3D(); port.position.set(0.013, BY + 0.008, -0.03); group.add(port);
+  const st = { trig: 0, shown: -1 };
+  return {
+    group, mesh, muzzle, port, kind: 'pistol', bones: B, hud: hudMesh, triangles: tris, drawCalls: 2,
+    setSupportHand() {}, setMode(mode) { B.sleeve.scale.setScalar(mode === 'vr' ? 1e-4 : 1); },
+    animate: handgunAnimate(B, st, hud, 0.034, 0.06),
+  };
+}
+export function buildUzi(opts = {}) {
+  const k = new Kit();
+  const UB = { root: 0, slide: 1, trigger: 2, finger: 3, mag: 4 };
+  const idxPivot = IDX_LOCAL[1].clone().applyMatrix4(gripFrame(false));
+  const boneDefs = [
+    { name: 'root', pos: [0, 0, 0] },
+    { name: 'slide', pos: [0, 0.112, -0.02], parent: 0 },
+    { name: 'trigger', pos: [0, 0.05, -0.0525], parent: 0 },
+    { name: 'finger', pos: idxPivot.toArray(), parent: 0 },
+    { name: 'mag', pos: [0, 0, 0.01], parent: 0 },
+  ];
+  const ST = { cls: C.PARK, col: COL.park, wear: 1.3 };
+  // stamped steel receiver: a tall box with a ribbed top cover, rounded front
+  const rcOut = rp([[-0.085, 0.052, 0.002], [-0.085, 0.104, 0.006], [0.158, 0.104, 0.006], [0.172, 0.092, 0.008], [0.172, 0.058, 0.004], [0.16, 0.052, 0.003]]);
+  k.add(side(ext(rcOut, 0.038, { bev: 0.0028, seg: 2 })), { ...ST, tint: (x, y, z, nx) => (Math.abs(nx) > 0.7 && y > 0.06 && y < 0.098 ? 0.8 : 1) });
+  for (let i = 0; i < 9; i++) k.add(at(rbox(0.03, 0.0025, 0.006, 0.001), 0, 0.105, 0.06 - i * 0.022), { ...ST, col: COL.ano });
+  // side stampings (the pressed channels that make it read as an Uzi)
+  for (const sx of [-1, 1]) k.add(at(rbox(0.002, 0.012, 0.2, 0.001), sx * 0.0195, 0.079, -0.035), { ...ST, col: COL.ano });
+  // cocking knob on top (rides the bolt)
+  k.add(cylAB(v3(0, 0.104, -0.02), v3(0, 0.118, -0.02), 0.0055, 0.0055, 12), { cls: C.STEEL, col: COL.steel, bone: UB.slide, wear: 0.6 });
+  k.add(cylAB(v3(0, 0.118, -0.02), v3(0, 0.121, -0.02), 0.0075, 0.0075, 12), { cls: C.STEEL, col: COL.steel, bone: UB.slide });
+  // barrel nut + barrel
+  k.add(cylAB(v3(0, 0.078, -0.17), v3(0, 0.078, -0.19), 0.013, 0.013, 16), { cls: C.STEEL, col: COL.ano, wear: 0.9 });
+  for (let i = 0; i < 8; i++) { const a = i / 8 * PI * 2; k.add(at(rbox(0.004, 0.004, 0.018, 0.001), Math.cos(a) * 0.0132, 0.078 + Math.sin(a) * 0.0132, -0.18), { cls: C.STEEL, col: COL.ano }); }
+  k.add(cylAB(v3(0, 0.078, -0.19), v3(0, 0.078, -0.225), 0.0068, 0.0066, 14), { cls: C.STEEL, col: COL.steel, wear: 0.5 });
+  k.add(cylAB(v3(0, 0.078, -0.2248), v3(0, 0.078, -0.2252), 0.004, 0.004, 10), { cls: C.POLY, col: [0.002, 0.002, 0.002] });
+  // sights: front post in its wings, rear aperture
+  for (const sx of [-1, 1]) k.add(at(rbox(0.003, 0.014, 0.012, 0.001), sx * 0.008, 0.112, -0.155), ST);
+  k.add(at(rbox(0.0025, 0.012, 0.004, 0.0008), 0, 0.11, -0.155), ST);
+  k.add(at(rbox(0.016, 0.012, 0.008, 0.002), 0, 0.11, 0.07), ST);
+  // grip safety strip on the back of the grip, sling loop
+  const gs = rbox(0.022, 0.06, 0.008, 0.002); apply(gs, new THREE.Matrix4().makeTranslation(0, -0.01, 0.031).premultiply(gripFrame(false)));
+  k.add(gs, { cls: C.STEEL, col: COL.ano });
+  k.add(at(rbox(0.004, 0.018, 0.024, 0.002), 0.021, 0.07, 0.07), ST);
+  addGrip(k, false);
+  addTriggerGuard(k, UB.trigger);
+  // the long stick magazine coming out of the grip base
+  const mg = rbox(0.026, 0.11, 0.032, 0.003); apply(mg, new THREE.Matrix4().makeTranslation(0, -0.11, -0.002).premultiply(gripFrame(false)));
+  k.add(mg, { cls: C.PARK, col: COL.park, bone: UB.mag, tag: 'mag', wear: 1.4 });
+  const mp = rbox(0.03, 0.008, 0.036, 0.003); apply(mp, new THREE.Matrix4().makeTranslation(0, -0.168, -0.002).premultiply(gripFrame(false)));
+  k.add(mp, { cls: C.POLY, col: COL.poly, bone: UB.mag, tag: 'mag' });
+  k.box(v3(0, 0.052, -0.04), v3(0.02, 0.004, 0.1), 0.5, 0.014, 'gun', ['gun']);
+  const { mesh, B, tris, group, hud, hudMesh } = handgunCommon(k, boneDefs, UB, opts, 0.085, 0.104);
+  group.name = 'uzi';
+  const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.078, -0.23); group.add(muzzle);
+  const port = new THREE.Object3D(); port.position.set(0.02, 0.09, -0.04); group.add(port);
+  const st = { trig: 0, shown: -1 };
+  return {
+    group, mesh, muzzle, port, kind: 'uzi', bones: B, hud: hudMesh, triangles: tris, drawCalls: 2,
+    setSupportHand() {}, setMode(mode) { B.sleeve.scale.setScalar(mode === 'vr' ? 1e-4 : 1); },
+    animate: handgunAnimate(B, st, hud, 0.016, 0.045),
+  };
+}

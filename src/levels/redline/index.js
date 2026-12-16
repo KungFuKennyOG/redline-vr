@@ -16,10 +16,10 @@ import { applyDusk, setSunElevation } from '../../atmosphere.js';
 export async function create(E) {
   const { scene, fx, hud, audio, rig, camera, params, flags } = E;
   initMaterials();
-  // low sun over the north-west (you look into it crossing the deck), set before the env map bakes
-  setSunElevation(9, new THREE.Vector3(-0.55, 0, -1));
+  // overcast noon: the sun is a bright smear high in the south-west, shadows soft and short
+  setSunElevation(52, new THREE.Vector3(-0.5, 0, 0.8));
   applyDusk(0.1, { sun: E.sun, hemi: E.hemi, fog: scene.fog, renderer: E.renderer });
-  scene.fog.near = 60; scene.fog.far = 1100;
+  scene.fog.near = 30; scene.fog.far = 520;
   fx.heat = 0.85; fx.fireHue = 1; fx.smokeMul = 1.2;
   fx.debrisMesh.material = new THREE.MeshStandardMaterial({ color: 0x4a423c, roughness: 0.55, metalness: 0.55, emissive: 0x5a1a04, emissiveIntensity: 0.22 });
   const world = await new Arena(E).build();

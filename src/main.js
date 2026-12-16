@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import '@fontsource/anton/400.css';
 import '@fontsource/oswald/500.css';
 import '@fontsource/oswald/700.css';
-import { patchFog, createSky, createEnvironment, createSunFlare, createLights, updateSun, updateFogView, FOG_AWAY, SUN_DIR, heartShared } from './atmosphere.js';
+import { patchFog, createSky, createEnvironment, createSunFlare, createLights, updateSun, updateFogView, FOG_AWAY, SUN_DIR, heartShared, setLook } from './atmosphere.js';
 import { buildAtlas } from './particles.js';
 import { FX } from './fx.js';
 import { HUD } from './hud.js';
@@ -16,6 +16,7 @@ import { LEVELS, levelById, findLevel, loadLevel } from './levels/index.js';
 //  ?level=<id>, ?beat=<name>, ?capture (screenshots), ?demo (autopilot), ?noauto.
 // =====================================================================================
 patchFog();
+setLook(new URLSearchParams(location.search).get('look') === 'gold' ? 'gold' : 'steel');
 const params = new URLSearchParams(location.search);
 const CAPTURE = params.has('capture');
 const TRAILER = params.has('trailer');
@@ -52,7 +53,7 @@ async function boot() {
 
   const sky = createSky(); scene.add(sky);
   sky.material.uniforms.heartGrade = { value: heartShared };
-  const flare = createSunFlare(); scene.add(flare);
+  const flare = createSunFlare(); scene.add(flare); flare.visible = params.get('look') === 'gold'; // overcast: no sun to flare
   const { sun, hemi } = createLights(scene, lite ? 1024 : 2048);
   const atlas = buildAtlas(renderer);
   const fx = new FX(scene, atlas, scene.fog, quality);
@@ -99,6 +100,7 @@ async function boot() {
     if (!noRender) renderer.render(scene, camera);
     if (started && !ended && (L.director?.done || L.dead) && !CAPTURE) { ended = true; setTimeout(() => showEndScreen(renderer, hud, L), L.dead ? 3200 : 2500); }
   }
+  window.__L = L;
   window.__step = (dt, noRender) => frame(dt, noRender);
   window.__state = () => ({ t: +videoTime.toFixed(2), level: LEVEL_ID, ...L.state() });
   if (CAPTURE) { start(); window.__ready = true; return; }
@@ -172,8 +174,8 @@ function buildStartScreen() {
     <div class="row"><button id="vr" class="go" disabled>LOADING…</button><button id="play" class="go alt" disabled>LOADING…</button></div>
     <div class="row"><button id="comfort" class="opt"></button></div>
     <small>Your heart runs the implant. <b>Under 60 BPM it shuts you down.</b> Every kill, punch, throw, near miss and explosion pushes it up. Hit 200 for OVERDRIVE.<br>
-    <b>VR:</b> grip = grab (point at a gun and grip to pull it to you), let go mid-swing = throw, trigger = fire, swing an empty fist = punch, A/X = dash, left stick = move, right stick = turn.<br>
-    <b>Desktop:</b> mouse = aim, left / right click = right / left gun, E = grab, Q = throw, F = punch, Space = dash, Shift = sprint. Guns never reload: empty it, throw it, take the next one.</small>
+    <b>VR:</b> grip = grab (point at a gun and grip to pull it to you), let go mid-swing = throw, trigger = fire, swing an empty fist = punch (punch a red drum to send it flying), A/X = dash, duck while running = slide, run at low cover = vault, left stick = move, right stick = turn.<br>
+    <b>Desktop:</b> mouse = aim, left / right click = right / left gun, E = grab, Q = throw, F = punch (lunges at goons, punts drums), C / Ctrl = slide, Space = dash, Shift = sprint, run at a barrier to vault. Guns never reload: empty it, throw it, take the next one.</small>
   </div>`;
   document.body.appendChild(d);
   const cb = d.querySelector('#comfort');

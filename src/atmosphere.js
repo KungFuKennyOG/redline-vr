@@ -15,6 +15,9 @@ export const rimShared = { color: { r: 1.6, g: 0.85, b: 0.45 } };
 // REDLINE heart grade (shared by reference into every built-in material): x = desaturation (flatlining),
 // y = red push (redline / overdrive), z = heartbeat pulse (0..1). All zero = the plain Bay grade.
 export const heartShared = { x: 0, y: 0, z: 0 };
+// REDLINE's own look: 0 = Bayhem's golden hour, 1 = "steel": flat overcast noon, bleach-bypass greys with teal
+// shadows, and only red keeps its colour (blood, drums, the heart). Set with setLook('steel') before building.
+export const lookShared = { value: 0 };
 export function patchFog() {
   const C = THREE.ShaderChunk;
   // ---- sun rim / fresnel sheen so backlit hero objects never crush to black ----
@@ -32,15 +35,34 @@ export function patchFog() {
   // ---- Bay grade: applied in display space after tone mapping (per-material, so it's free in VR) ----
   C.colorspace_pars_fragment += `
 uniform vec3 heartGrade;
+uniform float gradeLook;
 vec3 bayGrade(vec3 c){
   c = clamp(c, 0.0, 1.0);
+  // REDLINE look (Hardcore Henry / Crank): grounded overcast daylight graded like a film print. Natural colour
+  // pulled back a little, crushed blacks, green-teal shadows, sickly-warm yellow highlights. The redline pushes
+  // the saturation and the heat back in; flatlining drains it.
+  if (gradeLook > 0.0) {
+    float hs = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    vec3 s2 = mix(vec3(hs), c, 0.74 + heartGrade.y * 0.12);
+    s2 = max(s2 - 0.045, 0.0) * 1.02;
+    s2 = s2 * (1.0 - 0.22 * smoothstep(0.55, 1.0, s2)); // roll the overcast highlights off, no white walls
+    s2 = mix(s2, s2 * s2 * (3.0 - 2.0 * s2), 0.65);
+    s2 += vec3(-0.02, 0.022, 0.012) * (1.0 - smoothstep(0.0, 0.5, hs)) * smoothstep(0.0, 0.1, hs);
+    s2 += vec3(-0.012, 0.0, 0.018) * smoothstep(0.45, 1.0, hs); // cold overcast highlights
+    c = mix(c, clamp(s2, 0.0, 1.0), gradeLook);
+  }
   // heart: flatlining drains the colour (and lifts the blacks a little, like losing consciousness),
   // redline pushes the reds and crushes the greens/blues slightly; the pulse throbs the exposure
   {
     float hl = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(c, vec3(hl) * vec3(1.02, 0.98, 0.96), heartGrade.x);
     c *= 1.0 + heartGrade.z * 0.07;
-    c = mix(c, c * vec3(1.12, 0.9, 0.86) + vec3(0.03, 0.0, 0.0) * hl, heartGrade.y);
+    c = mix(c, c * vec3(1.12, 0.9, 0.86) + vec3(0.03, 0.0, 0.0) * hl, heartGrade.y * (1.0 - gradeLook));
+    // REDLINE look: the redline does not tint the world pink, it makes the reds (blood, drums, tail lights)
+    // scream and the image harder; greys stay grey
+    float redness = clamp((c.r - max(c.g, c.b)) * 3.0, 0.0, 1.0);
+    c = mix(c, c * vec3(1.18, 0.82, 0.8), heartGrade.y * gradeLook * redness);
+    c = mix(c, c * c * (3.0 - 2.0 * c), heartGrade.y * gradeLook * 0.35);
   }
   c = c * 0.965 + vec3(0.022, 0.018, 0.02); // filmic black lift
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -48,7 +70,7 @@ vec3 bayGrade(vec3 c){
   c = mix(c, c * c * (3.0 - 2.0 * c), 0.42);
   // split-tone: teal shadows, amber highlights
   c += vec3(-0.02, 0.018, 0.04) * (1.0 - smoothstep(0.0, 0.5, l)) * smoothstep(0.0, 0.12, l);
-  c += vec3(0.06, 0.02, -0.05) * smoothstep(0.45, 1.0, l);
+  c += vec3(0.06, 0.02, -0.05) * smoothstep(0.45, 1.0, l) * (1.0 - gradeLook);
   float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l2), c, 1.16);
   return clamp(c, 0.0, 1.0);
@@ -108,7 +130,7 @@ vec3 bayGrade(vec3 c){
       u.rimSunDir = { value: fogShared.sunDirView };
       u.rimColor = { value: rimShared.color };
     }
-    if (u) u.heartGrade = { value: heartShared };
+    if (u) { u.heartGrade = { value: heartShared }; u.gradeLook = lookShared; }
   }
 }
 
@@ -123,6 +145,22 @@ const BLUE = {
   fog: new THREE.Color(0.20, 0.17, 0.30), fogSun: [1.1, 0.34, 0.14], rim: [0.75, 0.32, 0.2],
 };
 const _ca = new THREE.Color();
+// steel: overcast noon (k=0) -> storm light (k=1)
+const STEEL_A = {
+  sun: new THREE.Color(1.0, 0.96, 0.88), sunI: 2.5, hemiSky: new THREE.Color(0.74, 0.8, 0.86), hemiGround: new THREE.Color(0.28, 0.29, 0.29), hemiI: 1.2,
+  fog: new THREE.Color(0.58, 0.62, 0.63), fogSun: [0.9, 0.9, 0.86], rim: [0.45, 0.48, 0.5],
+};
+const STEEL_B = {
+  sun: new THREE.Color(0.75, 0.82, 0.95), sunI: 1.0, hemiSky: new THREE.Color(0.5, 0.58, 0.68), hemiGround: new THREE.Color(0.2, 0.2, 0.22), hemiI: 1.25,
+  fog: new THREE.Color(0.36, 0.4, 0.45), fogSun: [0.5, 0.55, 0.62], rim: [0.3, 0.35, 0.42],
+};
+const GOLD0 = { ...GOLD }, BLUE0 = { ...BLUE };
+export function setLook(name) {
+  const steel = name === 'steel';
+  lookShared.value = steel ? 1 : 0;
+  Object.assign(GOLD, steel ? STEEL_A : GOLD0); Object.assign(BLUE, steel ? STEEL_B : BLUE0);
+  FOG_AWAY.copy(GOLD.fog);
+}
 export function applyDusk(k, { sun, hemi, fog, renderer } = {}) {
   k = Math.min(1, Math.max(0, k));
   duskShared.value = k;
@@ -132,7 +170,7 @@ export function applyDusk(k, { sun, hemi, fog, renderer } = {}) {
   if (fog) fog.color.copy(_ca.copy(GOLD.fog).lerp(BLUE.fog, k));
   fogShared.sunColor.r = L(GOLD.fogSun[0], BLUE.fogSun[0]); fogShared.sunColor.g = L(GOLD.fogSun[1], BLUE.fogSun[1]); fogShared.sunColor.b = L(GOLD.fogSun[2], BLUE.fogSun[2]);
   rimShared.color.r = L(GOLD.rim[0], BLUE.rim[0]); rimShared.color.g = L(GOLD.rim[1], BLUE.rim[1]); rimShared.color.b = L(GOLD.rim[2], BLUE.rim[2]);
-  if (renderer) renderer.toneMappingExposure = L(1.0, 1.32);
+  if (renderer) renderer.toneMappingExposure = lookShared.value ? L(0.86, 0.8) : L(1.0, 1.32);
 }
 // put the sun at a given elevation (degrees) keeping its azimuth
 export function setSunElevation(deg, azimuthFrom = SUN_DIR) {
@@ -151,6 +189,7 @@ const skyGLSL = /* glsl */`
 uniform vec3 sunDir;
 uniform float time;
 uniform float dusk; // 0 = golden hour, 1 = blue hour (sun under the horizon)
+uniform float look; // 1 = REDLINE overcast
 varying vec3 vDir;
 float h21(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); vec2 u=f*f*(3.-2.*f);
@@ -195,13 +234,29 @@ vec3 skyCol(vec3 d){
     cc += vec3(3.0, 1.5, 0.6) * pow(sa, 14.0) * 1.2;
     c = mix(c, cc, cov * 0.85);
   }
+  if (look > 0.0) {
+    // overcast city sky: a bright grey deck of cloud, heavier masses drifting, a few pale blue breaks
+    float hh2 = max(h, 0.0);
+    vec3 o = mix(vec3(0.8, 0.82, 0.82), vec3(0.56, 0.6, 0.64), smoothstep(0.0, 0.7, hh2));
+    vec2 uv2 = d.xz / (hh2 + 0.12);
+    float m = fbm(uv2 * 0.6 + vec2(time * 0.005, time * 0.002));
+    float m2 = fbm(uv2 * 2.1 - vec2(time * 0.008, 0.0) + 5.0);
+    float mass = smoothstep(0.35, 0.8, m * 0.75 + m2 * 0.35);
+    o *= mix(1.08, 0.7, mass);
+    float gap = smoothstep(0.62, 0.78, fbm(uv2 * 0.35 + 21.0)) * smoothstep(0.1, 0.4, hh2);
+    o = mix(o, vec3(0.42, 0.56, 0.72), gap * 0.6);
+    o += vec3(0.45, 0.43, 0.38) * pow(sa, 5.0) * 0.5;
+    o = mix(o, o * vec3(0.55, 0.6, 0.66), dusk);
+    if (h < 0.0) o = mix(vec3(0.72, 0.74, 0.74), vec3(0.32, 0.33, 0.33), smoothstep(0.0, -0.2, h)) * mix(1.0, 0.6, dusk);
+    c = mix(c, o, look);
+  }
   return c;
 }
 `;
 
 export function createSky() {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main(){
@@ -228,7 +283,7 @@ export function createSky() {
 export function createEnvironment(renderer) {
   const s = new THREE.Scene();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared },
+    uniforms: { sunDir: { value: SUN_DIR.clone() }, time: { value: 0 }, dusk: duskShared, look: lookShared, heartGrade: { value: heartShared }, gradeLook: lookShared },
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} `,
     fragmentShader: skyGLSL + `void main(){ vec3 d = normalize(vDir); vec3 c = skyCol(d);
       // darker ground hemisphere so cars get a horizon line

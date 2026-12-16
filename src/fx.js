@@ -34,7 +34,7 @@ export class FX {
     scene.add(this.debrisMesh);
     this.debris = [];
     // casings (truck frame)
-    const cg = new THREE.CylinderGeometry(0.0045, 0.0045, 0.03, 6); cg.rotateZ(Math.PI / 2);
+    const cg = new THREE.CylinderGeometry(0.0045, 0.0045, 0.02, 6); cg.rotateZ(Math.PI / 2);
     this.casingMesh = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0xd9a845, metalness: 1, roughness: 0.25, envMapIntensity: 1.5 }), 60);
     this.casingMesh.frustumCulled = false; this.casingMesh.count = 0;
     scene.add(this.casingMesh);

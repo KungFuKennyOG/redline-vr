@@ -32,7 +32,8 @@ export class Director {
     const W = this.world = g.world;
     // keep the pressure on: top a fight up from the doors / ramp while the beat lasts
     this.feed = null;
-    const feedFrom = (spots, max, every = 3.5) => { this.feed = { spots, max, every, t: 1.5, i: 0 }; };
+    // pacing: Kenny wants it relentless, so every feed runs ~35% faster and two goons deeper than written
+    const feedFrom = (spots, max, every = 3.5) => { this.feed = { spots, max: max + 2, every: every * 0.65, t: 1.0, i: 0 }; };
     this.steps = [
       // ---------------------------------------------------------------- 1. flatline, CLEAR, CLEAR, you're back
       { name: 'wake', wp: null, music: 0.0, dusk: 0.1, enter: () => {
@@ -169,10 +170,10 @@ export class Director {
           audio.play('alarm_klaxon', { x: 40, y: -4, z: 0, volume: 0.6 });
           later(0.8, () => say('Sirens. You\'re not taking the stairs. South side — the hoist cable. Grab the bar and GO.', 3.6));
           this.sp.zipReady();
-          // one hand on the bar, one on a trigger: a full rifle (and a shot) leaning on the davit
-          g.pickups.spawn({ type: 'rifle', pos: V(ZIP.a[0] - 0.9, 0.5, ZIP.a[2] - 0.6), vel: V(0, 0, 0), ammo: 30 });
+          // one hand on the bar, one on a trigger: a full Uzi (and a shot) leaning on the davit
+          g.pickups.spawn({ type: 'uzi', pos: V(ZIP.a[0] - 0.9, 0.5, ZIP.a[2] - 0.6), vel: V(0, 0, 0), ammo: 32 });
           g.pickups.spawn({ type: 'syringe', pos: V(ZIP.a[0] + 0.8, 0.4, ZIP.a[2] - 0.6), vel: V(0, 0, 0) });
-          later(5, () => say('Rifle by the davit. One hand on the bar, one on the trigger.', 3));
+          later(5, () => say('Uzi by the davit. One hand on the bar, one on the trigger.', 3));
           W.openDoor('sw', 4);
           S({ x: -25.4, z: 18.5, delay: 2, entry: V(-16, 0, 15) });
           S({ x: RAMP.x1 + 2, z: -3, delay: 3, entry: V(22, 0, 10) });
@@ -232,7 +233,7 @@ export class Director {
       const p = START[jump]; if (p && !game.params.has('px')) game.rig.position.set(p[0], p[1], p[2]);
       if (g.player) { g.player.yaw = { fists: -Math.PI / 2, bridge: -Math.PI / 2, deck: -Math.PI * 0.6, suv: -Math.PI / 2, gunship: 0, zip: Math.PI, ride: Math.PI, roof: Math.PI, outro: 0 }[jump] ?? g.player.yaw; }
       // you arrive armed after the first beat
-      if (ji >= 2 && g.player) { const p2 = g.pickups.spawn({ type: 'rifle', pos: g.headPos.clone(), vel: V(0, 0, 0), ammo: 30 }); g.player.right.receive(p2); }
+      if (ji >= 2 && g.player) { const p2 = g.pickups.spawn({ type: 'pistol', pos: g.headPos.clone(), vel: V(0, 0, 0), ammo: 15 }); g.player.right.receive(p2); }
       if (ji >= this.steps.findIndex(s => s.name === 'ride')) { this.sp.zipReady(); this.sp.zipRide(g.player.right); g.player.right.held = { kind: 'zip' }; g.player.right._show(); }
       W.bridgeDark = ji >= 2;
       this.stepIdx = ji - 1;

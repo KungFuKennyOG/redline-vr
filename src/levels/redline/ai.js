@@ -70,7 +70,7 @@ export class Soldier {
     this.vel = new THREE.Vector3();
     this.yaw = o.yaw ?? Math.atan2(-(game.headPos.x - o.x), -(game.headPos.z - o.z));
     if (this.role !== 'seated') { this.root.position.copy(this.pos); this.root.rotation.y = this.yaw; game.scene.add(this.root); }
-    this.hp = o.hp ?? 3;
+    this.hp = o.hp ?? 2.2; // fast, lethal fights: two pistol rounds or one good punch combo
     this.alive = true;
     this.state = o.state || 'engage';
     this.path = null; this.pathI = 0; this.cover = null; this.peekSpot = null;
@@ -91,6 +91,8 @@ export class Soldier {
       // the stack we stand on: we walk along its top to the edge nearest the player
       game.col.query(o.x, o.z, o.x, o.z, (b) => { if (Math.abs(b.max.y - o.y) < 0.3 && o.x >= b.min.x && o.x <= b.max.x && o.z >= b.min.z && o.z <= b.max.z) this.perchBox = b; });
     }
+    // REDLINE goons carry compact SMGs, not carbines: shrink the gun on the rig
+    if (this.gm.bones[19]) this.gm.bones[19].scale.setScalar(0.62);
     this.gm.update(1 / 60, game.headPos);
     // contact shadow slot (seated goons ride in vehicles: no blob)
     this.blob = -1; this.blobA = 0; this.deadT = 0;

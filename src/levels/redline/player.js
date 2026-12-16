@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { buildRifle, buildLauncher, buildGlove, Gun, VR_HOLD } from '../../weapons.js';
+import { buildPistol, buildUzi, buildLauncher, buildGlove, Gun, VR_HOLD } from '../../weapons.js';
 import { rand, range, clamp, damp } from '../../rng.js';
 import { rotateRigAboutHead } from '../../locomotion.js';
 import { settings, setSetting } from '../../settings.js';
@@ -14,9 +14,11 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _d = new THREE.Vector
 //  grab the next. An empty hand that moves fast is a punch.
 //
 //  VR:      grip = grab / hold (let go = drop, or throw if you swing), trigger = fire,
-//           A / X = dash, left stick = move, right stick = snap turn, right stick click = comfort.
+//           A / X = dash, crouch while running = slide, run at low cover = vault,
+//           left stick = move, right stick = snap turn, right stick click = comfort.
 //  Desktop: LMB / RMB = right / left trigger, E = grab (pull the gun you look at), Q = throw,
-//           F = punch, Space = dash, Shift = sprint, WASD = move.
+//           F = punch (lunges at a goon in reach, punts drums), C / Ctrl = slide, Space = dash,
+//           Shift = sprint, WASD = move. Run at a barrier or a car bonnet to vault it.
 // =====================================================================================
 class Hand {
   constructor(player, side) {
@@ -24,17 +26,23 @@ class Hand {
     const L = side === 'left';
     this.holder = new THREE.Group(); this.holder.name = side + 'Hand';
     this.glove = buildGlove(); this.glove.group.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    this.rifle = new Gun(buildRifle({ supportHand: false }), { rpm: GUN.rifle.rpm, mag: GUN.rifle.mag, reload: 999, auto: true });
-    this.launcher = new Gun(buildLauncher(), { rpm: GUN.launcher.rpm, mag: GUN.launcher.mag, reload: 999, auto: false });
-    for (const gn of [this.rifle, this.launcher]) gn.model.setMode?.('vr');
+    // one model per gun type in each hand; only the held one shows
+    this.guns = {
+      pistol: new Gun(buildPistol(), { rpm: GUN.pistol.rpm, mag: GUN.pistol.mag, reload: 999, auto: false }),
+      uzi: new Gun(buildUzi(), { rpm: GUN.uzi.rpm, mag: GUN.uzi.mag, reload: 999, auto: true }),
+      launcher: new Gun(buildLauncher(), { rpm: GUN.launcher.rpm, mag: GUN.launcher.mag, reload: 999, auto: false }),
+    };
+    this.launcher = this.guns.launcher;
+    for (const gn of Object.values(this.guns)) gn.model.setMode?.('vr');
     // the rifle (and the glove) are modelled right-handed, the launcher left-handed: mirror the other side
     this.gloveRoot = new THREE.Group(); this.gloveRoot.add(this.glove.group);
     if (L) this.gloveRoot.scale.x = -1;
-    if (L) this.rifle.holder.scale.x = -1; else this.launcher.holder.scale.x = -1;
+    // handguns + glove are modelled right-handed, the launcher left-handed: mirror the other side
+    for (const [t, gn] of Object.entries(this.guns)) if ((t === 'launcher') !== L) gn.holder.scale.x = -1;
     // a mirrored gun mirrors its ammo counter too: flip that texture back so the digits read
     const unmirror = (gn) => gn.model.group?.traverse?.(o => { const m = o.material; if (m && m.name === 'weaponHud' && m.map) { m.map.wrapS = THREE.RepeatWrapping; m.map.repeat.x = -1; m.map.offset.x = 1; m.map.needsUpdate = true; } });
-    unmirror(L ? this.rifle : this.launcher);
-    this.holder.add(this.gloveRoot, this.rifle.holder, this.launcher.holder);
+    for (const gn of Object.values(this.guns)) if (gn.holder.scale.x < 0) unmirror(gn);
+    this.holder.add(this.gloveRoot, ...Object.values(this.guns).map(gn => gn.holder));
     this.palm = new THREE.Object3D(); this.palm.position.set(L ? -0.02 : 0.02, 0.0, 0.01); this.holder.add(this.palm);
     this.knuckles = new THREE.Object3D(); this.knuckles.position.set(0, 0.0, -0.05); this.holder.add(this.knuckles);
     this.held = null;              // { kind: 'gun', type, gun } | { kind: 'body', r } | { kind: 'syringe', model }
@@ -48,8 +56,7 @@ class Hand {
   _show() {
     const k = this.held?.kind, t = this.held?.type;
     this.gloveRoot.visible = k !== 'gun';
-    this.rifle.holder.visible = k === 'gun' && t === 'rifle';
-    this.launcher.holder.visible = k === 'gun' && t === 'launcher';
+    for (const [ty, gn] of Object.entries(this.guns)) gn.holder.visible = k === 'gun' && t === ty;
   }
   haptic(i, ms) { this.p.pulse(i, ms, this.side); }
 
@@ -63,7 +70,7 @@ class Hand {
       this.holder.add(this.syr);
       if (this.p.mode === 'desktop' || this.p.auto) this.p.jab(this); // desktop: straight into the chest
     } else {
-      const gun = p.type === 'rifle' ? this.rifle : this.launcher;
+      const gun = this.guns[p.type];
       gun.ammo = p.ammo; gun.reloading = 0; gun.cool = 0.1; gun.shotsFired = 0;
       this.held = { kind: 'gun', type: p.type, gun };
       this.emptyWarned = false;
@@ -102,7 +109,6 @@ class Hand {
     if (h.kind === 'gun') {
       const gun = h.gun;
       gun.holder.getWorldPosition(_v); gun.holder.getWorldQuaternion(_q);
-      if (this.side === 'left' ? h.type === 'rifle' : h.type === 'launcher') { /* mirrored model: the floor gun is not, fine at throw speed */ }
       const vel = throwVel ? throwVel.clone() : this.vel.clone().multiplyScalar(0.8);
       const fast = vel.length() > 3;
       g.pickups.spawn({ type: h.type, pos: _v.clone(), quat: _q.clone(), vel, ammo: gun.ammo, thrown: fast, spin: fast ? 2.2 : 0.5 });
@@ -184,6 +190,7 @@ class Hand {
       if (sp > 2.2 && this.punchCool <= 0) {
         this.knuckles.getWorldPosition(_v);
         if (g.punch(_v.clone(), this.vel.clone(), this)) this.punchCool = 0.35;
+        else if (sp > 3 && g.punchProps(_v.clone(), _v2.copy(this.vel).setY(0).normalize().clone(), 0.75)) this.punchCool = 0.45;
       }
     }
     // glove pose
@@ -199,7 +206,7 @@ class Hand {
     const mz = gun.model.muzzle.getWorldPosition(new THREE.Vector3());
     const dir = new THREE.Vector3();
     let origin;
-    if (p.mode === 'vr') { origin = mz.clone(); gun.model.muzzle.getWorldDirection(dir).negate(); if (this.side === 'left' ? this.held.type === 'rifle' : this.held.type === 'launcher') { /* mirrored: world dir is still -z of the muzzle */ } p.aimAssist(origin, dir); }
+    if (p.mode === 'vr') { origin = mz.clone(); gun.model.muzzle.getWorldDirection(dir).negate(); p.aimAssist(origin, dir); }
     else { origin = p.camera.getWorldPosition(new THREE.Vector3()); p.camera.getWorldDirection(dir); if (this.side === 'left') { dir.addScaledVector(_v.set(1, 0, 0).applyQuaternion(p.camera.getWorldQuaternion(_q)), 0.012); dir.normalize(); } }
     if (this.held.type === 'launcher') {
       g.launchGrenade(mz.clone().addScaledVector(dir, 0.3), dir);
@@ -213,14 +220,34 @@ class Hand {
     const hit = g.fireRay(origin, dir);
     g.hud?.setLastHit?.(hit.point);
     g.playerShot(p.mode === 'vr' ? origin : mz, hit.point.clone().sub(p.mode === 'vr' ? origin : mz).normalize(), cfg.dmg);
+    const uzi = this.held.type === 'uzi';
     g.fx.muzzle(mz, dir, 'rifle', true);
     g.fx.light(mz, 6, 0.05, 0xffb060, false, 6);
-    g.audio.play('rifle', { pitch: this.side === 'left' ? 0.97 : 1 });
+    g.audio.play('rifle', { pitch: (uzi ? 1.38 : 1.18) * (this.side === 'left' ? 0.97 : 1), volume: uzi ? 0.75 : 0.9 });
+    if (!uzi) gun.kickRot = 1.8; // a pistol flips
     const port = gun.model.port?.getWorldPosition(new THREE.Vector3());
     if (port) { const right = new THREE.Vector3(this.side === 'left' ? -1 : 1, 0, 0).applyQuaternion(gun.model.group.getWorldQuaternion(_q)); g.fx.casing(port, right.multiplyScalar(range(3.0, 4.2)).add(new THREE.Vector3(range(-0.3, 0.3), range(1.4, 2.2), range(0.2, 0.8)))); }
     this.haptic(0.35, 30);
     p.shake = Math.min(1, p.shake + 0.07);
   }
+}
+
+// the sliding leg: jeans + a work boot, pivoting at the hip. Lives in the world (yaw only), never on the head.
+function buildLeg() {
+  const g = new THREE.Group(), pivot = new THREE.Group(); g.add(pivot);
+  const denim = new THREE.MeshStandardMaterial({ color: 0x1d2430, roughness: 0.9 });
+  const leather = new THREE.MeshStandardMaterial({ color: 0x17120e, roughness: 0.55, metalness: 0.05 });
+  const sole = new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.95 });
+  const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.5, 10), denim); thigh.position.y = -0.25;
+  const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.42, 10), denim); shin.position.y = -0.69;
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 10), denim); cuff.position.y = -0.86;
+  const boot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.29), leather); boot.position.set(0, -0.95, -0.07);
+  const ankle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.14, 10), leather); ankle.position.y = -0.9;
+  const sl = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.31), sole); sl.position.set(0, -1.03, -0.075);
+  for (const m of [thigh, shin, cuff, boot, ankle, sl]) { m.castShadow = true; pivot.add(m); }
+  pivot.rotation.order = 'YXZ';
+  g.visible = false;
+  return { g, pivot, boot };
 }
 
 export class Player {
@@ -234,7 +261,10 @@ export class Player {
     camera.add(this.right.holder, this.left.holder);
     this.controllers = [];
     this.rigVel = new THREE.Vector3(); this._rigPrev = rig.position.clone();
-    this.dashT = 0; this.dashCool = 0; this.dashDir = new THREE.Vector3();
+    this.dashT = 0; this.dashCool = 0; this.dashDir = new THREE.Vector3(); this.dashSpeed = 19;
+    this.slideT = 0; this.slideCool = 0; this.slideDir = new THREE.Vector3(); this.slideHit = new Set(); this.standH = 1.6;
+    this.vault = null; this.vaultCool = 0;
+    this.leg = buildLeg(); game.scene.add(this.leg.g);
     this.desk = { punch: [0, 0], punchHand: 0, throwT: [0, 0], jabT: 0, jabHand: null };
     this.inputs = { R: { grip: 0, trigger: 0 }, L: { grip: 0, trigger: 0 } };
     this.autoState = { target: null, retarget: 0, err: new THREE.Vector2(), lookAway: 0, aimPoint: new THREE.Vector3() };
@@ -258,6 +288,7 @@ export class Player {
       if (e.code === 'KeyQ') this.deskThrow();
       if (e.code === 'KeyF') this.deskPunch();
       if (e.code === 'Space') this.dash();
+      if (e.code === 'KeyC' || e.code === 'ControlLeft') this.slide();
     });
     addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     addEventListener('blur', () => { this.keys = {}; });
@@ -302,9 +333,12 @@ export class Player {
     this.g.audio.play('whoosh', { volume: 0.6 });
     // generous desktop reach: the goon in front of you within ~1.9 m
     this.camera.getWorldPosition(_v); this.camera.getWorldDirection(_d);
-    let best = null, bd = 1.9;
+    let best = null, bd = 4.2;
     for (const s of this.g.soldiers) { if (!s.alive) continue; const c = s.gm.chestCenter.getWorldPosition(_v2); const off = _v2.clone().sub(_v); const d = off.length(); if (d > bd || off.normalize().dot(_d) < 0.75) continue; bd = d; best = s; }
-    if (best) this.g.fx.later(0.07, () => { if (!best.alive) return; const head = best.gm.headCenter.getWorldPosition(new THREE.Vector3()); this.g.punch(head, _d.clone().multiplyScalar(6).add(new THREE.Vector3(0, 0.6, 0)), h); });
+    // out of arm's reach: lunge at him (Better Than Dead style closing dash), then the fist lands
+    if (best && bd > 1.5) { const to = best.pos.clone().sub(this.g.headPos).setY(0); const gap = to.length() - 0.9; this.dashDir.copy(to.normalize()); this.dashSpeed = 22; this.dashT = gap / 22; this.g.audio.play('dash', { volume: 0.7 }); }
+    if (!best) { const fwd = this._kickFwd(); this.g.fx.later(0.07, () => { if (this.g.punchProps(this.g.headPos.clone().addScaledVector(fwd, 0.7).setY(this.g.headPos.y - 0.4), fwd, 1.7)) this.shake = Math.max(this.shake, 0.6); }); }
+    if (best) this.g.fx.later(0.07 + Math.max(0, bd - 1.5) / 22, () => { if (!best.alive) return; const head = best.gm.headCenter.getWorldPosition(new THREE.Vector3()); this.g.punch(head, _d.clone().multiplyScalar(6).add(new THREE.Vector3(0, 0.6, 0)), h); });
   }
   desktopCurl(hand) { const i = hand === this.right ? 0 : 1; return this.desk.punch[i] > 0 ? 1 : 0.35; }
   jab(hand) { this.desk.jabT = 0.55; this.desk.jabHand = hand; }
@@ -324,10 +358,89 @@ export class Player {
     const w = this._moveInput(0);
     if (w.lengthSq() < 0.01) { this.camera.getWorldDirection(_d); _d.y = 0; w.copy(_d.normalize()); }
     this.dashDir.copy(w.setY(0).normalize());
-    this.dashT = 0.16; this.dashCool = 0.55;
+    this.dashT = 0.16; this.dashCool = 0.32; this.dashSpeed = 19;
     this.g.audio.play('dash', {});
     this.g.heart.add(3, null);
     this.pulse(0.5, 50);
+  }
+
+  _kickFwd() { this.camera.getWorldDirection(_d); _d.y = 0; if (_d.lengthSq() < 1e-6) _d.set(0, 0, -1); return _d.normalize().clone(); }
+  slide() {
+    if (this.slideT > 0 || this.slideCool > 0 || !this.loco || this.rail) return;
+    const sp = Math.max(this.loco.speed, this.dashT > 0 ? 10 : 0);
+    if (sp < 2.2 && this.mode === 'desktop' && !this.auto) return;
+    const w = this.loco.vel.lengthSq() > 0.5 ? _v.copy(this.loco.vel).setY(0) : this._kickFwd();
+    this.slideDir.copy(w.normalize()); this.slideT = 0.75; this.slideCool = 0.35; this.slideHit.clear();
+    this.g.audio.play('tire_screech', { volume: 0.25, pitch: 2.2 }); this.g.audio.play('whoosh', { volume: 0.6, pitch: 0.8 });
+    this.g.heart.add(4, null);
+  }
+  // run at low cover (a jersey barrier, a car bonnet, a crash cart): hop it. Translation only, so VR-safe.
+  _tryVault(dir) {
+    if (this.vault || this.vaultCool > 0 || this.rail) return false;
+    const g = this.g, y = this.rig.position.y, h = g.headPos;
+    let top = -1e9;
+    for (const k of [0.45, 0.75]) { const t = g.col.groundAt(h.x + dir.x * k, h.z + dir.z * k, y, 1.45); top = Math.max(top, t); }
+    const rise = top - y; if (rise < 0.4 || rise > 1.45) return false;
+    for (const L of [1.7, 2.3, 2.9]) {
+      const lx = h.x + dir.x * L, lz = h.z + dir.z * L;
+      const gl = g.col.groundAt(lx, lz, y, 0.4); if (Math.abs(gl - y) > 0.5) continue;
+      const np = _v.set(lx, y, lz); if (g.col.pushCircle(np, 0.3, gl + 0.45, gl + 1.85)) continue;
+      this.vault = { t: 0, dur: 0.32 + rise * 0.12, x0: this.rig.position.x, z0: this.rig.position.z, x1: this.rig.position.x + dir.x * L, z1: this.rig.position.z + dir.z * L, y0: y, y1: gl, top: top + 0.12 - y };
+      this.vaultCool = 0.4;
+      g.audio.play('grab', { volume: 0.8 }); g.audio.play('whoosh', { volume: 0.7 }); g.heart.add(5, null);
+      g.callout?.(rise > 1.1 ? 'OVER THE HOOD' : 'VAULT', h.clone().addScaledVector(dir, 3).setY(h.y + 0.4), 'small');
+      return true;
+    }
+    return false;
+  }
+  _updParkour(rdt, w) {
+    const g = this.g;
+    this.slideCool -= rdt; this.vaultCool -= rdt;
+    // leg viewmodel: only while sliding
+    const L = this.leg;
+    if (this.slideT > 0) {
+      // sliding: your leg is out in front of you, boot first
+      const f = this.slideDir, hp = g.headPos; L.g.visible = true;
+      L.g.position.set(hp.x - f.z * 0.14 - f.x * 0.1, this.rig.position.y + (this.mode === 'desktop' ? 0.55 : hp.y - this.rig.position.y - 0.85), hp.z + f.x * 0.14 - f.z * 0.1);
+      L.g.rotation.set(0, Math.atan2(-f.x, -f.z), 0); L.pivot.rotation.x = 1.42; L.pivot.rotation.z = -0.05;
+    } else L.g.visible = false;
+    // slide: a burst along the run direction that bleeds off; you are low (desktop) and you take legs out
+    if (this.slideT > 0) {
+      this.slideT -= rdt;
+      const k = clamp(this.slideT / 0.75, 0, 1), sp = 4 + 7.5 * k;
+      const h = this.camera.getWorldPosition(_v);
+      const step = _d.copy(this.slideDir).multiplyScalar(sp * Math.min(rdt, 0.05));
+      const np = _v2.copy(h).add(step); g.col.pushCircle(np, 0.3, this.rig.position.y + 0.3, this.rig.position.y + 1.0);
+      const gy = g.col.groundAt(np.x, np.z, this.rig.position.y, 0.5);
+      if (gy > this.rig.position.y - 1.2) { this.rig.position.x += np.x - h.x; this.rig.position.z += np.z - h.z; this.rig.position.y = damp(this.rig.position.y, gy, 14, rdt); }
+      else this.slideT = 0;
+      if (rand() < rdt * 40) g.fx.main.spawn({ x: h.x + this.slideDir.x * 0.6, y: this.rig.position.y + 0.05, z: h.z + this.slideDir.z * 0.6, vx: this.slideDir.x * 2 + range(-0.5, 0.5), vy: range(0.3, 1), vz: this.slideDir.z * 2 + range(-0.5, 0.5), drag: 2, frame: 8 * 16 + 3, s0: 0.15, s1: 0.5, life: 0.5, rot: rand() * 6, r: 0.5, g: 0.48, b: 0.45, a: 0.5, fadeIn: 0.02, fadeOut: 0.4 });
+      for (const s of g.soldiers) {
+        if (!s.alive || this.slideHit.has(s) || s.pos.distanceToSquared(_v.set(h.x, s.pos.y, h.z)) > 1.0) continue;
+        this.slideHit.add(s);
+        g.gore.spray(s.gm.chestCenter.getWorldPosition(new THREE.Vector3()), this.slideDir.clone().setY(0.6).normalize(), 0.8);
+        const r = g.killSoldier(s, _v.copy(this.slideDir).setY(1.4).normalize(), 2.6, 'slide');
+        if (r) r.thrown = true;
+        g.audio.play('stomp', { x: s.pos.x, y: s.pos.y + 0.5, z: s.pos.z, volume: 0.9 }); g.hitStop(0.06); this.pulse(1, 60);
+      }
+      g.hud.setComfort?.(this.mode === 'vr' && settings.comfortVignette ? 0.85 : 0);
+      return true;
+    }
+    // vault in progress: an arc over the top
+    if (this.vault) {
+      const V = this.vault; V.t += rdt / V.dur; const t = Math.min(1, V.t), e = t * t * (3 - 2 * t);
+      this.rig.position.x = V.x0 + (V.x1 - V.x0) * e; this.rig.position.z = V.z0 + (V.z1 - V.z0) * e;
+      this.rig.position.y = V.y0 + (V.y1 - V.y0) * e + Math.sin(t * Math.PI) * V.top;
+      if (t >= 1) { this.vault = null; g.audio.play('step_run', { volume: 0.8 }); }
+      g.hud.setComfort?.(this.mode === 'vr' && settings.comfortVignette ? 0.7 : 0);
+      return true;
+    }
+    // start a vault: running into something low
+    if (w.lengthSq() > 0.5 && (this.loco.speed > 2.4 || this.dashT > 0)) {
+      const dir = _d.copy(w).setY(0).normalize();
+      if (this._tryVault(dir.clone())) { this.dashT = 0; return true; }
+    }
+    return false;
   }
 
   // ---------------------------------------------------------------- VR
@@ -345,7 +458,7 @@ export class Player {
         const hold = VR_HOLD.glove;
         h.holder.position.set(hold.position[0] * (entry.hand === 'left' ? -1 : 1), hold.position[1], hold.position[2]);
         h.holder.rotation.set(0, 0, 0); h.holder.scale.set(1, 1, 1);
-        for (const gn of [h.rifle, h.launcher]) { gn.holder.position.set(0, 0, 0); gn.holder.rotation.set(0, 0, 0); }
+        for (const gn of Object.values(h.guns)) { gn.holder.position.set(0, 0, 0); gn.holder.rotation.set(0, 0, 0); }
         c.add(h.holder);
         if (entry.hand === 'left') this.g.hud.attachWrist?.(c);
         this.g.onWrist?.(entry.hand, c);
@@ -418,7 +531,8 @@ export class Player {
       let dy = wantYaw - this.yaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
       const angErr = Math.hypot(dy, wantPitch - this.pitch);
       fire = angErr < (A.target.tol ?? 0.035) && dist < 70 && A.target.kind !== 'look' && !A.holdFire;
-      if (A.target.kind === 'soldier' && dist < 1.9 && angErr < 0.4) { this.deskPunch(); fire = false; }
+      if (A.target.kind === 'soldier' && dist < 2.4 && angErr < 0.4) { this.deskPunch(); fire = false; }
+      else if (A.target.kind === 'soldier' && dist < 4 && angErr < 0.2 && !this.right.gun && !this.left.gun) { this.deskPunch(); fire = false; }
       wantYaw = this.yaw + dy;
     } else {
       const idle = g.autoIdleLook ? g.autoIdleLook(A, this) : null;
@@ -444,7 +558,7 @@ export class Player {
     if (this.auto) this.autopilot(rdt, dt);
     // inputs per hand
     const R = this.inputs.R, L = this.inputs.L;
-    if (this.auto) { R.trigger = this.autoFire && this.right.gun ? 1 : 0; L.trigger = this.autoFire && this.left.gun && !this.right.gun ? 1 : this.autoFire && this.left.gun && rand() < 0.5 ? 1 : 0; }
+    if (this.auto) { this.autoTap = !this.autoTap; const semiR = this.right.held?.type === 'pistol' && !this.autoTap; R.trigger = this.autoFire && this.right.gun && !semiR ? 1 : 0; L.trigger = this.autoFire && this.left.gun && !this.right.gun ? 1 : this.autoFire && this.left.gun && rand() < 0.5 ? 1 : 0; }
     else if (this.mode === 'desktop') { R.trigger = this.mouseDown[0] ? 1 : 0; L.trigger = this.mouseDown[2] ? 1 : 0; }
     else {
       for (const c of this.controllers) {
@@ -463,10 +577,17 @@ export class Player {
       this.camera.getWorldPosition(_v);
       const w = this._moveInput(rdt);
       this.dashCool -= rdt;
-      if (this.dashT > 0) {
+      // VR: duck while running = slide (your real head is already low)
+      if (this.mode === 'vr') {
+        const hy = this.camera.position.y; this.standH = hy > this.standH ? hy : damp(this.standH, Math.max(hy, 1.2), 0.05, rdt);
+        if (hy < this.standH * 0.74 && this.loco.speed > 2.6 && this.slideT <= 0) this.slide();
+      }
+      const busy = this._updParkour(rdt, w);
+      if (busy) { /* sliding / vaulting moves the rig itself */ }
+      else if (this.dashT > 0) {
         this.dashT -= rdt;
         // the dash moves the rig through the collision world in small steps (no tunnelling through cars)
-        const step = this.dashDir.clone().multiplyScalar(19 * Math.min(rdt, 0.05));
+        const step = this.dashDir.clone().multiplyScalar(this.dashSpeed * Math.min(rdt, 0.05));
         const np = _v2.copy(_v).add(step); g.col.pushCircle(np, 0.3, this.rig.position.y + 0.45, this.rig.position.y + 1.85);
         const gy = g.col.groundAt(np.x, np.z, this.rig.position.y, 0.5);
         if (gy > this.rig.position.y - 1.2) { this.rig.position.x += np.x - _v.x; this.rig.position.z += np.z - _v.z; }
@@ -489,7 +610,9 @@ export class Player {
       if (dip > 0) this.camDip = Math.max(0, dip - rdt * (this.camDipRate || 0.6));
       const dk = dip > 0 ? dip * dip * (3 - 2 * dip) : 0;
       this.camera.rotation.set(this.pitch + (sh ? Math.sin(g.time * 47) * sh * 0.02 : 0) + bobY * 0.15 + dk * 0.25, this.yaw + (sh ? Math.sin(g.time * 39) * sh * 0.02 : 0), dk * 0.35 + (this.roll || 0), 'YXZ');
-      this.camera.position.set(Math.cos(this.yaw) * bobX, 1.65 + bobY - dk * 1.2, -Math.sin(this.yaw) * bobX);
+      this.slideLow = damp(this.slideLow || 0, this.slideT > 0 ? 1 : 0, 14, rdt);
+      this.camera.rotation.z += this.slideLow * 0.08;
+      this.camera.position.set(Math.cos(this.yaw) * bobX, 1.65 + bobY - dk * 1.2 - this.slideLow * 0.7, -Math.sin(this.yaw) * bobX);
       this.camera.updateMatrixWorld();
       this._deskViewmodels(rdt);
     }
@@ -510,7 +633,7 @@ export class Player {
     this.hands.forEach((h, i) => {
       const s = i === 0 ? 1 : -1, gun = h.gun, k = h.held?.kind;
       // base pose: guns sit like Bayhem's viewmodels; empty gloves low and loose; bodies held out in front
-      let x = 0.2 * s, y = -0.27, z = -0.58;
+      let x = 0.19 * s, y = -0.25, z = gun && h.held.type !== 'launcher' ? -0.44 : -0.58;
       if (!h.held) { x = 0.23 * s; y = -0.33; z = -0.48; }
       if (k === 'body') { x = 0.22 * s; y = -0.2; z = -0.55; }
       if (this.dual && gun) { x = 0.22 * s; y = -0.28; }
